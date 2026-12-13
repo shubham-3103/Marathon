@@ -56,17 +56,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </main>
 
         <footer className="mt-16 border-t border-white/5">
-          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-white/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <p className="flex items-center gap-2">
-              <IconRefresh className="size-4 text-coral-400" />
+          <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-6 text-sm text-white/50 sm:flex-row sm:justify-between sm:px-6">
+            <p className="flex items-center gap-2 text-center">
+              <IconRefresh className="size-4 shrink-0 text-coral-400" />
               Refreshed automatically every day · last update {formatDateTime(generatedAt)} IST
             </p>
-            <p>
-              Prices can change. Always confirm on the official registration page.
-            </p>
-          </div>
-          <div className="border-t border-white/5">
-            <p className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-5 text-sm text-white/50 sm:px-6">
+            <p className="flex flex-wrap items-center justify-center gap-x-2">
               Built by <span className="font-semibold text-white/80">Shubham Sharma</span>
               <span aria-hidden>·</span>
               <a
