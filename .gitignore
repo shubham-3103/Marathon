@@ -1,0 +1,16 @@
+# Secrets: .env and any variant (.env.local, .env.production, ...) stay on your machine
+.env
+.env.*
+
+# Python
+scraper/.venv/
+__pycache__/
+*.pyc
+
+# Logs
+data/*.log
+
+# Next.js
+web/node_modules/
+web/.next/
+web/next-env.d.ts

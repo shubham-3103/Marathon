@@ -1,0 +1,250 @@
+"""Offline tests: python -m unittest test_pipeline   (no network, no API key needed)"""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import run
+from marathon_scraper import db
+from marathon_scraper.ai_extract import ExtractedCategory, ExtractedEvent
+from marathon_scraper.models import RawEvent
+from marathon_scraper import validate
+from marathon_scraper.normalize import category_label, distance_km, merge_price_rows, region_for
+
+
+class Normalize(unittest.TestCase):
+    def test_distances(self):
+        cases = {
+            ("10k", "Chase 10K Timed BIB Run"): "10K",
+            ("half-marathon", "Half Marathon"): "21K",
+            (None, "Half Marathon 21 km"): "21K",
+            (None, "21.1 KM Run"): "21K",
+            ("marathon", "Full Marathon"): "42K",
+            (None, "3 Km Fun Run"): "3K",
+            (None, "10.5 K Timed"): "10.5K",
+            (None, "50K Ultra"): "50K",
+            (None, "200 MTS (6 to 7 years) Panther Pounce Run"): "200m",
+            (None, "500 Meters"): "500m",
+            (None, "PRE KG - 30 METER RUN"): "30m",
+            (None, "Run Only Pass"): "Run Only Pass",
+        }
+        for (dist, title), label in cases.items():
+            self.assertEqual(category_label(distance_km(dist, title), title), label, (dist, title))
+
+    def test_regions(self):
+        self.assertEqual(region_for("Gurugram"), "Delhi NCR")
+        self.assertEqual(region_for("Noida", "Uttar Pradesh"), "Delhi NCR")
+        self.assertEqual(region_for("jaipur"), "Jaipur")
+        self.assertEqual(region_for("Bengaluru"), "Bengaluru")
+        self.assertIsNone(region_for("undefined"))
+
+
+class FakeAI:
+    enabled = True
+    calls = 0
+    last_answered = False
+    fail = False
+
+    def extract(self, text, url):
+        self.calls += 1
+        self.last_answered = not self.fail
+        if self.fail:
+            return None  # e.g. quota exceeded
+        return ExtractedEvent(
+            name="Pink City Run", date="2027-02-07", city="Jaipur", venue="Albert Hall",
+            is_running_event=True,
+            categories=[
+                ExtractedCategory(title="Half Marathon", distance_km=21.1, price_inr=1500, discounted_price_inr=1200,
+                                  evidence="Half Marathon Rs 1500 (early bird 1200)"),
+                ExtractedCategory(title="5K Fun Run", distance_km=5, price_inr=600, discounted_price_inr=None,
+                                  evidence="5K Rs 600"),
+            ],
+        )
+
+
+PAGE = ("Pink City Run, 7 Feb 2027, Albert Hall, Jaipur. Registration fees: Half Marathon: ₹1,500 "
+        "(Early Bird ₹1,200). 10K: ₹900. 5K: ₹600. Kids Run: Free for children under 12.")
+
+
+def cat(title, km, price, disc=None, evidence=None):
+    return ExtractedCategory(title=title, distance_km=km, price_inr=price, discounted_price_inr=disc,
+                             evidence=evidence)
+
+
+def event(*cats, date="2027-02-07"):
+    return ExtractedEvent(name="Pink City Run", date=date, city="Jaipur", venue=None,
+                          is_running_event=True, categories=list(cats))
+
+
+class Checks(unittest.TestCase):
+    TODAY = __import__("datetime").date(2026, 12, 13)
+
+    def run_check(self, *cats, date="2027-02-07"):
+        return validate.check(event(*cats, date=date), PAGE, today=self.TODAY)
+
+    def test_exact_quote_passes_despite_spacing_differences(self):
+        r = self.run_check(cat("Half Marathon", 21.1, 1500, 1200, "Half Marathon:  ₹1,500 (Early Bird ₹1,200)"))
+        self.assertEqual((r.categories[0].price_inr, r.categories[0].discounted_price_inr), (1500, 1200))
+        self.assertEqual(r.issues, [])
+
+    def test_made_up_price_is_dropped_and_event_held(self):
+        # page says 5K is ₹600; AI claims ₹650 and quotes something that isn't on the page
+        r = self.run_check(cat("5K", 5, 650, None, "5K: ₹650"))
+        self.assertIsNone(r.categories[0].price_inr)
+        self.assertFalse(r.has_verified_price)
+
+    def test_real_quote_but_wrong_price_is_dropped(self):
+        r = self.run_check(cat("5K", 5, 650, None, "5K: ₹600"))
+        self.assertIsNone(r.categories[0].price_inr)
+
+    def test_price_without_quote_is_dropped(self):
+        r = self.run_check(cat("10K", 10, 900, None, None))
+        self.assertFalse(r.has_verified_price)
+
+    def test_free_needs_the_word_free(self):
+        ok = self.run_check(cat("Kids Run", 1, 0, None, "Kids Run: Free for children under 12"))
+        self.assertEqual(ok.categories[0].price_inr, 0)
+        bad = self.run_check(cat("10K", 10, 0, None, "10K: ₹900"))
+        self.assertIsNone(bad.categories[0].price_inr)
+
+    def test_offer_not_below_regular_is_dropped(self):
+        r = self.run_check(cat("Half", 21.1, 1200, 1500, "Half Marathon: ₹1,500 (Early Bird ₹1,200)"))
+        self.assertEqual((r.categories[0].price_inr, r.categories[0].discounted_price_inr), (1200, None))
+
+    def test_out_of_range_values_are_dropped(self):
+        page_note = "Prize money ₹50000 for the winner"
+        r = validate.check(event(cat("Half", 21.1, 50000, None, page_note), cat("Ultra", 999, 600, None, "5K: ₹600")),
+                           PAGE + " " + page_note, today=self.TODAY)
+        self.assertIsNone(r.categories[0].price_inr)
+        self.assertIsNone(r.categories[1].distance_km)
+
+    def test_date_must_be_upcoming_and_on_page(self):
+        good = cat("5K", 5, 600, None, "5K: ₹600")
+        self.assertTrue(self.run_check(good).date_ok)
+        self.assertFalse(self.run_check(good, date="2026-01-07").date_ok)   # in the past
+        self.assertFalse(self.run_check(good, date="2027-03-21").date_ok)   # day 21 not on page
+        self.assertFalse(self.run_check(good, date=None).date_ok)
+
+
+class MergeRows(unittest.TestCase):
+    def row(self, title, km, price, disc=None):
+        return {"title": title, "distance_km": km, "price": price, "discounted_price": disc, "currency": "INR"}
+
+    def test_early_bird_and_regular_rows_merge(self):
+        rows = [self.row("3K Run - Early Bird", 3, 719.2), self.row("3K Run - Regular", 3, 899),
+                self.row("10K Run", 10, 1399), self.row("10K Run", 10, 1119.2)]
+        out = merge_price_rows(rows)
+        self.assertEqual([(r["title"], r["price"], r["discounted_price"]) for r in out],
+                         [("3K Run", 899, 719.2), ("10K Run", 1399, 1119.2)])
+
+    def test_different_tiers_stay_separate(self):
+        rows = [self.row("5 KM Green Run (GROVE)", 5, 249), self.row("5 KM Green Run (FOREST)", 5, 799)]
+        self.assertEqual(len(merge_price_rows(rows)), 2)
+
+    def test_three_prices_are_not_guessed(self):
+        rows = [self.row("5K Early Bird", 5, 500), self.row("5K Regular", 5, 700), self.row("5K Late", 5, 900)]
+        self.assertEqual(len(merge_price_rows(rows)), 3)
+
+    def test_identical_duplicates_collapse(self):
+        rows = [self.row("India Green Run - 3K", 3, 500), self.row("India Green Run - 3K", 3, 500)]
+        self.assertEqual([(r["price"], r["discounted_price"]) for r in merge_price_rows(rows)], [(500, None)])
+
+
+class AIFallback(unittest.TestCase):
+    def test_fills_missing_prices_and_caches(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            conn = db.connect(Path(d) / "t.db")
+            self.addCleanup(conn.close)
+            raw = RawEvent(source="x", source_id="1", url="https://example.com/e", name="Pink City Run",
+                           start_date="2027-02-07", city="Jaipur",
+                           description_html="<p>Registration: Half Marathon Rs 1500 (early bird 1200), 5K Rs 600</p>" * 3)
+            ai = FakeAI()
+            # a temporary failure must not be cached: the next run retries
+            ai.fail = True
+            self.assertIs(run.ai_fill(conn, ai, raw, raw.url, "", "x"), raw)
+            ai.fail, ai.calls = False, 0
+            out = run.ai_fill(conn, ai, raw, raw.url, "", "x")
+            self.assertEqual(out.extracted_by, "ai")
+            ev, cats = run.normalize(out)
+            self.assertEqual(ev["region"], "Jaipur")
+            self.assertEqual([c["label"] for c in cats], ["21K", "5K"])
+            self.assertEqual(cats[0]["discounted_price"], 1200)
+            # same page again -> served from cache, no second API call
+            raw.categories = []
+            run.ai_fill(conn, ai, raw, raw.url, "", "x")
+            self.assertEqual(ai.calls, 1)
+
+    def test_made_up_prices_are_never_saved(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            conn = db.connect(Path(d) / "t.db")
+            self.addCleanup(conn.close)
+            raw = RawEvent(source="x", source_id="2", url="https://example.com/f", name="Quiet Run",
+                           start_date="2027-02-07", city="Jaipur",
+                           description_html="<p>Quiet Run in Jaipur. Registration opening soon, stay tuned!</p>" * 3)
+            run.held.clear()
+            out = run.ai_fill(conn, FakeAI(), raw, raw.url, "", "x")  # FakeAI invents ₹1500/₹600
+            self.assertIs(out, raw)
+            self.assertEqual(out.categories, [])
+            self.assertEqual(out.extracted_by, "structured")
+            self.assertEqual(run.held, [raw.url])
+
+    def test_new_event_from_ai_needs_a_verifiable_date(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            conn = db.connect(Path(d) / "t.db")
+            self.addCleanup(conn.close)
+            page = ("<p>Pink City Run, Jaipur. Registration is open now for runners of all ages.</p>"
+                    "<p>Half Marathon Rs 1500 (early bird 1200), 5K Rs 600</p>")  # prices proven, no date
+            run.held.clear()
+            self.assertIsNone(run.ai_fill(conn, FakeAI(), None, "https://example.com/g", page, "x"))
+            self.assertEqual(len(run.held), 1)
+
+    def test_export_skips_past_and_unknown_region(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            conn = db.connect(Path(d) / "t.db")
+            self.addCleanup(conn.close)
+            base = dict(source="x", url="u", image_url=None, description_html=None, extracted_by="structured",
+                        city="Jaipur", state=None, venue=None)
+            db.upsert_event(conn, {**base, "source_id": "a", "slug": "a", "name": "Future", "start_date": "2099-01-01", "region": "Jaipur"}, [])
+            db.upsert_event(conn, {**base, "source_id": "b", "slug": "b", "name": "Past", "start_date": "2000-01-01", "region": "Jaipur"}, [])
+            db.upsert_event(conn, {**base, "source_id": "c", "slug": "c", "name": "Virtual", "start_date": "2099-01-01", "region": None}, [])
+            payload = db.export_json(conn, Path(d) / "out.json")
+            self.assertEqual([e["name"] for e in payload["events"]], ["Future"])
+
+
+class GeminiExtractor(unittest.TestCase):
+    """Runs the real AIExtractor code against a stand-in Gemini client (no network)."""
+
+    def _extractor(self, response_text):
+        from types import SimpleNamespace
+        from unittest import mock
+        from marathon_scraper.ai_extract import AIExtractor
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test"}):
+            ai = AIExtractor()
+        self.sent = {}
+
+        def generate_content(**kwargs):
+            self.sent = kwargs
+            return SimpleNamespace(text=response_text, candidates=[], prompt_feedback=None)
+
+        ai.client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+        return ai
+
+    def test_parses_valid_json(self):
+        ai = self._extractor('{"name":"Pink City Run","date":"2027-02-07","city":"Jaipur","venue":null,'
+                             '"is_running_event":true,"categories":[{"title":"10K","distance_km":10,'
+                             '"price_inr":800,"discounted_price_inr":null}]}')
+        r = ai.extract("page text", "https://example.com")
+        self.assertTrue(ai.last_answered)
+        self.assertEqual(r.categories[0].price_inr, 800)
+        cfg = self.sent["config"]
+        self.assertEqual(cfg.response_mime_type, "application/json")
+        self.assertIn("categories", cfg.response_json_schema["properties"])
+
+    def test_invalid_json_is_not_an_answer(self):
+        ai = self._extractor('{"name": "half an answer"')
+        self.assertIsNone(ai.extract("page text", "https://example.com"))
+        self.assertFalse(ai.last_answered)
+
+
+if __name__ == "__main__":
+    unittest.main()

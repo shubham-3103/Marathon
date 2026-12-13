@@ -1,0 +1,89 @@
+# Marathon Finder India
+
+Pick a city → see upcoming marathons → open one to see every category (5K, 10K, 21K, 42K, fun runs, ultras) with its price.
+Data is collected automatically every day. Nothing is entered by hand.
+
+```
+GitHub Actions cron schedule "30 0 * * *" (daily 06:00 IST, runs on GitHub's servers)
+  └─ scraper/run.py
+       1. discover   sitemap.xml of each source → event URLs
+       2. fetch      polite: obeys robots.txt, 1.5 s between requests, retries
+       3. extract    structured page data first; Gemini reads the page if prices are missing
+       4. normalize  Gurugram/Noida/… → "Delhi NCR"; "Half Marathon" → 21K; cycling etc. dropped
+       5. dedupe     same race on two sites → keep the one with more price data
+       6. save       data/marathons.db (SQLite)
+       7. export     web/data/marathons.json
+  └─ commits the data → Vercel redeploys the site
+web/  Next.js 16 + Tailwind, every page pre-rendered from the JSON (fast, free hosting)
+```
+
+## Run it locally
+
+Scraper (Python 3.12):
+
+```powershell
+cd scraper
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python run.py            # full crawl, ~4 min
+.venv\Scripts\python run.py --limit 10 # quick test
+.venv\Scripts\python -m unittest test_pipeline
+```
+
+Website:
+
+```powershell
+cd web
+npm install
+npm run dev     # http://localhost:3000
+```
+
+## AI fallback (optional)
+
+When a page has no structured prices, the scraper sends the page text to Google Gemini
+(`gemini-3.5-flash-lite` by default) and gets back categories and prices as JSON matching a fixed
+schema, which is validated before use. Answers are cached by page content, so unchanged pages are
+never sent twice; failed calls (quota, network) are not cached and are retried on the next run.
+Choose another model with `MARATHON_AI_MODEL`, e.g. `gemini-3.8-flash` for harder pages.
+
+Every AI answer is checked before use (`scraper/marathon_scraper/validate.py`):
+- **Proof check:** for each price Gemini must quote the page text that states it. The quote must really
+  be on the page and contain that exact number (₹0 needs the word "free"); otherwise the price is dropped.
+- **Sanity rules:** prices ₹0–25,000, offer price below the regular price, distances 30 m–250 km.
+- **Hold-back:** if no price survives, the AI answer isn't used, and the run log lists the page as held.
+  For an event known only from AI, the date must also be upcoming and written on the page.
+
+Regular and early-bird rows for the same race (from any source) are merged into one row.
+
+Key: create one in [Google AI Studio](https://aistudio.google.com/apikey).
+- **Locally:** put it in `marathon-finder/.env` as `GEMINI_API_KEY=your-key` (create the file with
+  that one line if it's missing). `run.py` loads this file automatically. `.env` is in `.gitignore`,
+  so it is never committed.
+- **GitHub (daily run):** add a `GEMINI_API_KEY` repository secret. There is no `.env` on GitHub; a real
+  environment variable always takes priority over `.env`.
+
+Without a key the scraper still works; it just skips those pages. Note: on Google's free tier, the prompts you send may be used to
+improve Google's products; that's fine for public event pages.
+
+## Deploy (fully automated)
+
+1. Push this folder to a GitHub repository.
+2. Import the repo on [Vercel](https://vercel.com) with **Root Directory = `web`**.
+3. (Optional) Add the `GEMINI_API_KEY` secret in GitHub → Settings → Secrets → Actions.
+4. The workflow in `.github/workflows/scrape.yml` runs daily, commits new data, and Vercel rebuilds.
+   If a source suddenly returns nothing, the run fails and GitHub emails you; the site keeps the last good data.
+
+## Sources
+
+| Source | Status | How |
+|---|---|---|
+| indiarunning.com | ✅ active | sitemap + event-page JSON; robots.txt allows `/events/*` |
+| allevents.in | ⏳ not added | forbids scraping; has an official API (needs a key) |
+| ahotu.com | ❌ skipped | blocks automated access |
+| townscript.com | ❌ shut down | |
+
+Add a source: create `scraper/marathon_scraper/sources/<name>.py` with `NAME`, `crawl()` and `parse()`,
+then add it to `SOURCES`. A `parse()` that returns no categories triggers the AI fallback automatically.
+
+Before adding any site, check its robots.txt and terms of service. Don't add sites that forbid
+scraping or that block bots.
