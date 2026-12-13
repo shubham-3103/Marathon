@@ -1,10 +1,11 @@
 """Find each race's own official website, so "Register now" can open it.
 
 Step 1 (free): website links the organiser put in the race's own listing description.
-Step 2: Gemini + Google Search, for races step 1 didn't settle.
+Step 2: Tavily web search, with Gemini picking the official site from the results (a strict
+        "address is the race name" rule if Gemini is unavailable), for races step 1 didn't settle.
 
 A wrong link on a button people use to pay is worse than no link, so a link is only used if:
-  1. (AI answers) the URL came from Google's actual search results (grounding), never typed by the model;
+  1. (searches) the URL is one of the search results, chosen by number, so the AI can't invent one;
   2. it is not a ticketing platform, listing site, news site or social network;
   3. we fetch the page (obeying robots.txt) and it names the race and its year.
 Each race is searched once; results are re-checked after RECHECK_DAYS. Failed calls (quota, network)
@@ -22,7 +23,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import httpx
-from google.genai import errors, types
+from google.genai import types
 
 from marathon_scraper.ai_extract import MODEL, html_to_text
 from marathon_scraper.fetcher import Fetcher, RobotsDisallowed
@@ -30,7 +31,7 @@ from marathon_scraper.fetcher import Fetcher, RobotsDisallowed
 log = logging.getLogger(__name__)
 
 RECHECK_DAYS = 30
-SEARCH_DELAY_S = 4.0  # stay well under free-tier requests-per-minute
+SEARCH_DELAY_S = 1.0
 
 # Not an organiser's own site. Matched on the host and its parent domains.
 BLOCKED = {
@@ -42,6 +43,12 @@ BLOCKED = {
     # race calendars / listings / timing
     "ahotu.com", "marathonmitra.com", "fatmarathoner.com", "runningcalendar.in", "worldsmarathons.com",
     "raceraves.com", "findarace.com", "myraceindia.com", "timingindia.com", "mysamay.in", "runizen.com",
+    "racesindia.com", "asiaruncalendar.com", "runnersduniya.com", "mynextbib.com", "nextlap.in",
+    "uksportsfoundation.in", "itra.run", "d-u-v.org", "runsignup.com", "jaipur2go.in",
+    "mychiptime.com", "running.pictures", "alpharacingsolution.com", "activbharat.com", "ndurox.in",
+    "endorfin.run", "18thkilometer.com", "sportstimingsolutions.in", "ifinish.in", "runningdates.in", "racedirector.in",
+    # weather, coupons, misc noise
+    "meteoprog.com", "couponswala.com", "accuweather.com",
     # social, video, chat, link hubs
     "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "linkedin.com",
     "whatsapp.com", "wa.me", "t.me", "linktr.ee", "strava.com", "strava.app.link", "threads.net",
@@ -55,15 +62,14 @@ BLOCKED = {
     "google.com", "goo.gl", "bit.ly", "tinyurl.com", "maps.app.goo.gl",
 }
 
-SYSTEM = """You find the official website of an Indian running event, using Google Search.
+PICK_SYSTEM = """You pick the official website of an Indian running event from web search results.
 
-The official website is the race's own site or a page on the organiser's own site.
-It is NOT: a registration or ticketing platform (IndiaRunning, Townscript, Sportifi, District, BookMyShow,
-iFinish, RaceMart, MeraEvents, Eventbrite), a race calendar or listing site, a news article, a blog post,
-or a social media page.
+The official website is the race's own site, or the race's page on its organiser's own site.
+It is NOT: a registration, ticketing or timing platform; a race calendar or listing site; a news article;
+a blog post; a photo site; a social media page; or the site of a DIFFERENT race with a similar name
+(for example "SBI Green Marathon" is not "India Green Run"). The result must clearly be about this exact event.
 
-Reply with exactly one line: the URL of the official website as it appears in your search results,
-or NONE if the event has no official website of its own. Never guess or construct a URL."""
+Reply with only the number of the official website's result, or NONE if no result is clearly it."""
 
 _NAME_STOP = re.compile(
     r"\b(20\d\d|2k\d\d|edition|the|run|runs|race|marathon|half|full|ultra|season|and|for|of|by|walk|"
@@ -91,8 +97,9 @@ class Verdict:
     reason: str
 
 
-def verify(url: str, page_html: str, name: str, date: str | None) -> Verdict:
-    """Does this page look like the race's own page? (Pure function: easy to test.)"""
+def verify(url: str, page_html: str, name: str, date: str | None, strict: bool = False) -> Verdict:
+    """Does this page look like the race's own page? (Pure function: easy to test.)
+    strict (search results): every name word must appear; organiser-provided links need 60%."""
     if blocked(url):
         return Verdict(False, f"{host_of(url)} is a platform/listing/social/news site")
     text = (html_to_text(page_html) + " " + url).lower()
@@ -100,7 +107,7 @@ def verify(url: str, page_html: str, name: str, date: str | None) -> Verdict:
     toks = name_tokens(name)
     if toks:
         hits = sum(1 for t in toks if t in squashed)
-        need = max(1, math.ceil(0.6 * len(toks)))
+        need = len(toks) if strict else max(1, math.ceil(0.6 * len(toks)))
         if hits < need:
             return Verdict(False, f"page doesn't name the race ({hits}/{len(toks)} name words)")
     if date and date[:4] not in text:
@@ -108,57 +115,82 @@ def verify(url: str, page_html: str, name: str, date: str | None) -> Verdict:
     return Verdict(True, "names the race and its year")
 
 
+def search_query(name: str, date: str | None, city: str | None) -> str:
+    core = re.sub(r"\s*[-–|:]\s*\d+(st|nd|rd|th)?\s+edition.*$", "", name, flags=re.I)
+    core = re.sub(r"\b(20\d\d|2k\d\d)\b", " ", core, flags=re.I)
+    core = re.sub(r"\s+", " ", core).strip(" -–|:")
+    return " ".join(filter(None, [f'"{core}"', (date or "")[:4], city]))
+
+
+def dedicated(url: str, name: str) -> bool:
+    """Is this the race's own domain (e.g. indiagreenrun.com for India Green Run)?"""
+    joined = "".join(name_tokens(name))
+    return len(joined) >= 6 and joined in re.sub(r"[^a-z0-9]", "", host_of(url))
+
+
+def clean_link(url: str, name: str) -> str:
+    """On the race's own domain, link its home page rather than e.g. /about-us."""
+    if dedicated(url, name):
+        p = urlparse(url)
+        return f"{p.scheme}://{p.netloc}/"
+    return url
+
+
 class WebsiteFinder:
-    def __init__(self, client, fetcher: Fetcher, http: httpx.Client | None = None):
-        self.client = client
+    """Search with Tavily, let Gemini pick the official site from the results, then check the page."""
+
+    TAVILY_URL = "https://api.tavily.com/search"
+
+    def __init__(self, tavily_key: str, gemini_client, fetcher: Fetcher, http: httpx.Client | None = None):
+        self.key = tavily_key
+        self.gemini = gemini_client
         self.fetcher = fetcher
-        self.http = http or httpx.Client(timeout=20, headers={"User-Agent": "MarathonFinderBot/0.1"})
-        self.calls = 0
-        self.stopped = False  # quota or key problem: stop searching this run
+        self.http = http or httpx.Client(timeout=30)
+        self.searches = 0
+        self.stopped = False  # Tavily key/credit problem: stop searching this run
 
-    def _search(self, name: str, date: str | None, city: str | None, state: str | None
-                ) -> tuple[bool, str | None, list[str]]:
-        """(answered, picked_url_or_None, grounded_urls)."""
-        prompt = f"Event: {name}\nDate: {date or 'unknown'}\nPlace: {', '.join(filter(None, [city, state]))}, India"
+    def _tavily(self, query: str) -> list[dict] | None:
         try:
-            resp = self.client.models.generate_content(
-                model=MODEL,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM,
-                    tools=[types.Tool(google_search=types.GoogleSearch())],
-                ),
-            )
-        except errors.ClientError as e:
-            if e.code == 429:
-                log.warning("website search: Gemini quota/rate limit hit; continuing next run")
-            else:
-                log.warning("website search: Gemini error %s: %s; stopping for this run", e.code, e.message)
-            self.stopped = True
-            return False, None, []
-        except Exception as e:  # server errors, network
-            log.warning("website search failed for %s: %s: %s", name, type(e).__name__, e)
-            return False, None, []
-        self.calls += 1
-        meta = resp.candidates[0].grounding_metadata if resp.candidates else None
-        chunks = (meta.grounding_chunks if meta else None) or []
-        grounded = [self._resolve(c.web.uri) for c in chunks if c.web and c.web.uri]
-        answer = (resp.text or "").strip()
-        m = re.search(r"https?://[^\s<>\"')\]]+", answer)
-        pick = m.group(0).rstrip(".,;") if m else None
-        if not answer:
-            return False, None, []
-        return True, pick, [g for g in grounded if g]
-
-    def _resolve(self, uri: str) -> str | None:
-        """Grounding links are Google redirects; read where they point without visiting the site."""
-        if "grounding-api-redirect" not in uri:
-            return uri
-        try:
-            r = self.http.head(uri, follow_redirects=False)
-            return r.headers.get("location")
-        except httpx.HTTPError:
+            r = self.http.post(self.TAVILY_URL, headers={"Authorization": f"Bearer {self.key}"},
+                               json={"query": query, "search_depth": "basic", "max_results": 8,
+                                     "exclude_domains": sorted(BLOCKED)})
+        except httpx.HTTPError as e:
+            log.warning("Tavily search failed (%s); will retry next run", type(e).__name__)
             return None
+        if r.status_code in (401, 403, 429, 432, 433):
+            log.warning("Tavily refused (%s: %s); no more website searches this run", r.status_code, r.text[:120])
+            self.stopped = True
+            return None
+        if r.status_code != 200:
+            log.warning("Tavily error %s; will retry next run", r.status_code)
+            return None
+        self.searches += 1
+        return [x for x in r.json().get("results", []) if x.get("url") and not blocked(x["url"])]
+
+    def _pick(self, results: list[dict], name: str, date: str | None, city: str | None) -> tuple[str | None, str]:
+        if self.gemini is not None:
+            listing = "\n\n".join(f"[{i}] {x['url']}\n{x.get('title') or ''}\n{(x.get('content') or '')[:300]}"
+                                   for i, x in enumerate(results, 1))
+            try:
+                resp = self.gemini.models.generate_content(
+                    model=MODEL,
+                    contents=f"Event: {name}\nDate: {date or 'unknown'}\nCity: {city or 'unknown'}, India\n\n"
+                             f"Search results:\n{listing}",
+                    config=types.GenerateContentConfig(system_instruction=PICK_SYSTEM),
+                )
+                answer = (resp.text or "").strip()
+                m = re.match(r"\[?(\d+)", answer)
+                if m and 1 <= int(m.group(1)) <= len(results):
+                    return results[int(m.group(1)) - 1]["url"], "picked by Gemini"
+                if answer.upper().startswith("NONE"):
+                    return None, "Gemini: none of the results is the official site"
+            except Exception as e:
+                log.warning("Gemini pick failed (%s); using the strict name rule", type(e).__name__)
+        # Without Gemini: only accept a site whose address is the race's name.
+        for x in results:
+            if dedicated(x["url"], name):
+                return x["url"], "address matches the race name"
+        return None, "no result is clearly the race's own site"
 
     def from_listing(self, description_html: str | None, name: str, date: str | None
                      ) -> tuple[str, str] | None:
@@ -172,29 +204,28 @@ class WebsiteFinder:
             except Exception:
                 continue
             if verify(url, page, name, date).ok:
-                return url, "linked in the race listing; page names the race and its year"
+                return clean_link(url, name), "linked in the race listing; page names the race and its year"
         return None
 
     def find(self, name: str, date: str | None, city: str | None, state: str | None
              ) -> tuple[str, str | None, str] | None:
         """(status, url, reason), or None if the search couldn't run (retry next time)."""
-        answered, pick, grounded = self._search(name, date, city, state)
-        if not answered:
+        results = self._tavily(search_query(name, date, city))
+        if results is None:
             return None
+        if not results:
+            return "none", None, "no search results"
+        pick, why = self._pick(results, name, date, city)
         if not pick:
-            return "none", None, "no official website found"
-        if host_of(pick) not in {host_of(g) for g in grounded}:
-            return "rejected", pick, "URL not in the Google results (possibly invented)"
-        if blocked(pick):
-            return "rejected", pick, f"{host_of(pick)} is a platform/listing/social/news site"
+            return "none", None, why
         try:
             page = self.fetcher.get(pick, retries=1)
         except RobotsDisallowed:
             return "rejected", pick, "site's robots.txt doesn't allow checking it"
         except Exception as e:
             return "rejected", pick, f"page didn't open ({type(e).__name__})"
-        v = verify(pick, page, name, date)
-        return ("found" if v.ok else "rejected"), pick, v.reason
+        v = verify(pick, page, name, date, strict=True)
+        return ("found", clean_link(pick, name), f"{why}; {v.reason}") if v.ok else ("rejected", pick, v.reason)
 
 
 def run(conn: sqlite3.Connection, finder: WebsiteFinder, limit: int) -> dict:

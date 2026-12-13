@@ -37,6 +37,7 @@ jobs:
         env:
           # Optional: enables the AI fallback for pages without structured prices.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
         run: python run.py
 
       # A failed run (a source returned nothing) stops here, GitHub emails you,

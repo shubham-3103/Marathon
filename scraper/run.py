@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import logging
 import sys
 from pathlib import Path
@@ -161,11 +162,13 @@ def main() -> int:
             dupes = mark_duplicates(conn)
             conn.commit()
             log.info("marked %d cross-site duplicates", dupes)
-            client = ai._get_client()
-            if client is not None and website_finder.search_limit() > 0:
-                stats = website_finder.run(conn, website_finder.WebsiteFinder(client, fetcher),
-                                           website_finder.search_limit())
+            tavily_key = os.environ.get("TAVILY_API_KEY")
+            if tavily_key and website_finder.search_limit() > 0:
+                finder = website_finder.WebsiteFinder(tavily_key, ai._get_client(), fetcher)
+                stats = website_finder.run(conn, finder, website_finder.search_limit())
                 log.info("official websites: %s", json.dumps(stats))
+            else:
+                log.info("official website search off (set TAVILY_API_KEY to enable)")
         finally:
             fetcher.close()
 
