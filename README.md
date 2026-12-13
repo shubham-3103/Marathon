@@ -1,6 +1,8 @@
 # Marathon Finder India
 
 Pick a city → see upcoming marathons → open one to see every category (5K, 10K, 21K, 42K, fun runs, ultras) with its price.
+Filter by distance, month and entry price, sort by date or price (low → high, high → low), find races near any
+town, and register on the race's own website when it has one.
 Data is collected automatically every day. Nothing is entered by hand.
 
 ```
@@ -10,9 +12,10 @@ GitHub Actions cron schedule "30 0 * * *" (daily 06:00 IST, runs on GitHub's ser
        2. fetch      polite: obeys robots.txt, 1.5 s between requests, retries
        3. extract    structured page data first; Gemini reads the page if prices are missing
        4. normalize  Gurugram/Noida/… → "Delhi NCR"; "Half Marathon" → 21K; cycling etc. dropped
-       5. dedupe     same race on two sites → keep the one with more price data
+       5. dedupe     same race listed twice → keep the one with more price data
        6. save       data/marathons.db (SQLite)
-       7. export     web/data/marathons.json
+       7. websites   find each new race's official website (Tavily search + Gemini pick)
+       8. export     web/data/marathons.json
   └─ commits the data → Vercel redeploys the site
 web/  Next.js 16 + Tailwind, every page pre-rendered from the JSON (fast, free hosting)
 ```
@@ -62,8 +65,20 @@ Key: create one in [Google AI Studio](https://aistudio.google.com/apikey).
 - **GitHub (daily run):** add a `GEMINI_API_KEY` repository secret. There is no `.env` on GitHub; a real
   environment variable always takes priority over `.env`.
 
+Gemini is also used to pick official race websites (see below).
+
 Without a key the scraper still works; it just skips those pages. Note: on Google's free tier, the prompts you send may be used to
 improve Google's products; that's fine for public event pages.
+
+## Duplicate races
+
+The same race can be listed twice: on two sites, or twice on one site by its organiser (e.g.
+"Kranti Jyoti Women's Run" and "KrantiJyoti Women's Run"). `marathon_scraper/dedupe.py` hides the extra one:
+
+- **Two sites:** same date, same city and a near-identical name.
+- **Same site:** also needs the same venue (within ~1 km), because hiding a listing from its own site needs
+  stronger proof. Names are compared with and without spaces.
+- Kept: the listing with more prices; on a tie, the newest one (organisers re-list to fix mistakes).
 
 ## Races near any town
 
@@ -77,25 +92,47 @@ lists races by straight-line distance, or from the visitor's own location (kept 
 
 ## Official race websites
 
-"Register now" opens the race's own website when one is found and checked, otherwise its IndiaRunning page.
-The daily run (`marathon_scraper/website_finder.py`) looks for one per race:
+"Register now" opens the race's own website when one was found and checked; otherwise it opens the race's
+IndiaRunning page. The button looks the same either way. Done in `marathon_scraper/website_finder.py`, results
+in the `websites` table, exported as `officialUrl`.
 
-1. Free: website links the organiser wrote in the race description.
-2. For the rest (up to `MARATHON_SITE_SEARCH_LIMIT`, default 40 a day): a Tavily web search
-   (`TAVILY_API_KEY`, free plan ~1,000 searches a month), then Gemini picks the official site from those
-   results by number. Without Gemini, only a site whose address is the race's name is accepted.
+**How a website is found**
 
-A link is only used if it is one of the search results (the AI picks a number, so it can't invent an address), isn't a ticketing,
-listing, news or social site, and the page itself names the race and its year. Results are stored in the
-`websites` table. A race is searched when it first appears. If no website was found, it gets one final
-search 3 weeks before race day (organisers often put their site up late), then never again. Races with a
-website found are never searched again.
+1. **Free first:** website links the organiser wrote in the race's own description are checked.
+2. **Search:** a [Tavily](https://tavily.com) web search for the race name, year and city. Ticketing, listing,
+   news and social sites are excluded.
+3. **Pick:** Gemini chooses the official site from those results *by number*, so it can't invent an address.
+   It must skip other races with similar names. If Gemini is unavailable, only a site whose address is the
+   race's name (e.g. `indiagreenrun.com`) is accepted.
+4. **Check:** the scraper opens the page (obeying robots.txt). It's used only if the page names the race (every
+   name word) and the race year. On a race's own domain, the home page is linked.
+
+**When races are searched** (keeps Tavily within its free plan)
+
+| Race | Searched |
+|---|---|
+| New race | once, when it first appears |
+| Website found | never again |
+| Nothing found | one final search 3 weeks before race day, then never again |
+| Added less than 3 weeks before race day | once only (that search is the final one) |
+
+So each race uses at most 2 searches. At most `MARATHON_SITE_SEARCH_LIMIT` searches run a day (default 40).
+
+**Setup:** get a free key at [tavily.com](https://tavily.com) (~1,000 searches a month, no card).
+- Locally: add `TAVILY_API_KEY=your-key` to `marathon-finder/.env`.
+- GitHub: add a `TAVILY_API_KEY` repository secret (the workflow passes it to the scraper).
+
+Without the key, or when the month's free searches run out, the search is skipped for that day and races that
+weren't searched are tried on a later run. The site keeps working, with the IndiaRunning link for those races.
+
+To block another site from being picked (e.g. a new ticketing platform), add its domain to `BLOCKED` in
+`website_finder.py`.
 
 ## Deploy (fully automated)
 
 1. Push this folder to a GitHub repository.
 2. Import the repo on [Vercel](https://vercel.com) with **Root Directory = `web`**.
-3. (Optional) Add the `GEMINI_API_KEY` secret in GitHub → Settings → Secrets → Actions.
+3. (Optional) Add the `GEMINI_API_KEY` and `TAVILY_API_KEY` secrets in GitHub → Settings → Secrets → Actions.
 4. The workflow in `.github/workflows/scrape.yml` runs daily, commits new data, and Vercel rebuilds.
    If a source suddenly returns nothing, the run fails and GitHub emails you; the site keeps the last good data.
 
