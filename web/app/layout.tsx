@@ -1,36 +1,65 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { Geist } from "next/font/google";
+import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { generatedAt } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
+import { IconFlag, IconRefresh } from "@/components/icons";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const heading = Bricolage_Grotesque({ variable: "--font-heading", subsets: ["latin"] });
+const body = Plus_Jakarta_Sans({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Marathon Finder India", template: "%s · Marathon Finder India" },
-  description: "Upcoming marathons, half marathons, 10K and 5K runs across India, with registration prices.",
+  title: { default: "Marathon Finder India · Every race, every price", template: "%s · Marathon Finder India" },
+  description:
+    "Find upcoming marathons, half marathons, 10K and 5K runs in your city across India, and compare every category's registration price.",
 };
+
+export const viewport: Viewport = { themeColor: "#0a0820" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-stone-50 text-stone-900">
-        <header className="border-b border-stone-200 bg-white">
-          <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-              <span aria-hidden className="grid h-7 w-7 place-items-center rounded-md bg-orange-600 text-sm text-white">
-                M
+    <html lang="en" className={`${heading.variable} ${body.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col font-sans text-white selection:bg-coral-500/40">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-ink"
+        >
+          Skip to content
+        </a>
+        <header className="sticky top-0 z-40 border-b border-white/5 bg-ink/60 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <Link href="/" className="group flex items-center gap-2.5">
+              <span className="grid size-9 place-items-center rounded-xl bg-linear-to-br from-coral-400 via-fuchsia-500 to-indigo-500 shadow-lg shadow-fuchsia-500/30 transition group-hover:rotate-6">
+                <IconFlag className="size-5" />
               </span>
-              Marathon Finder
+              <span className="font-display text-base font-bold tracking-tight sm:text-lg">
+                Marathon<span className="text-coral-400">Finder</span>
+              </span>
             </Link>
-            <span className="text-xs text-stone-500">India</span>
+            <nav className="flex items-center gap-0.5 text-sm font-medium whitespace-nowrap sm:gap-1">
+              <Link href="/races" className="rounded-full px-2.5 py-2 text-white/75 transition hover:bg-white/10 hover:text-white">
+                All races
+              </Link>
+              <Link href="/#cities" className="rounded-full px-2.5 py-2 text-white/75 transition hover:bg-white/10 hover:text-white">
+                Cities
+              </Link>
+            </nav>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
-        <footer className="border-t border-stone-200 py-6 text-center text-xs text-stone-500">
-          Updated automatically · last refresh {formatDateTime(generatedAt)} IST. Prices can change — always confirm on the
-          official registration page.
+
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
+          {children}
+        </main>
+
+        <footer className="mt-16 border-t border-white/5">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-white/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <p className="flex items-center gap-2">
+              <IconRefresh className="size-4 text-coral-400" />
+              Refreshed automatically every day · last update {formatDateTime(generatedAt)} IST
+            </p>
+            <p>Prices can change. Always confirm on the official registration page.</p>
+          </div>
         </footer>
       </body>
     </html>

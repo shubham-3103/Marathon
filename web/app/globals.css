@@ -1,9 +1,67 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-heading), var(--font-body), system-ui, sans-serif;
+}
+
+@theme {
+  --color-ink: #0a0820;
+  --color-ink-2: #14112e;
+  --color-coral-200: #ffd0c8;
+  --color-coral-300: #ffb3a7;
+  --color-coral-400: #ff8a7a;
+  --color-coral-500: #ff6b5b;
+  --color-coral-600: #ef4f3e;
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
 }
 
 body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background-color: var(--color-ink);
+  background-image:
+    radial-gradient(60rem 40rem at 5% -10%, rgb(99 102 241 / 0.32), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(168 85 247 / 0.28), transparent 60%),
+    radial-gradient(44rem 30rem at 50% 115%, rgb(255 107 91 / 0.14), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Frosted-glass surface used by cards and panels. */
+.glass {
+  background-color: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-coral-400);
+  outline-offset: 2px;
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import raw from "@/data/marathons.json";
+import { bucketOf, type BucketId, type RaceCard } from "@/lib/race";
 
 export type Category = {
   label: string;
@@ -39,14 +40,17 @@ export function regionSlug(region: string): string {
   return region.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-export type Region = { name: string; slug: string; count: number };
+export type Region = { name: string; slug: string; count: number; nextDate: string | null };
 
 export function regions(): Region[] {
-  const counts = new Map<string, number>();
-  for (const e of data.events) counts.set(e.region, (counts.get(e.region) ?? 0) + 1);
-  return [...counts.entries()]
-    .map(([name, count]) => ({ name, slug: regionSlug(name), count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const byRegion = new Map<string, Region>();
+  for (const e of data.events) {
+    const r = byRegion.get(e.region) ?? { name: e.region, slug: regionSlug(e.region), count: 0, nextDate: null };
+    r.count += 1;
+    if (e.date && (!r.nextDate || e.date < r.nextDate)) r.nextDate = e.date;
+    byRegion.set(e.region, r);
+  }
+  return [...byRegion.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export function regionBySlug(slug: string): Region | undefined {
@@ -66,9 +70,36 @@ export function currentPrice(c: Category): number | null {
   return c.discountedPrice ?? c.price;
 }
 
+/** Cheapest paid entry; 0 if the only prices are free entries; null if no prices. */
 export function lowestPrice(e: MarathonEvent): number | null {
-  const prices = e.categories.map(currentPrice).filter((p): p is number => p != null && p > 0);
-  return prices.length ? Math.min(...prices) : null;
+  const prices = e.categories.map(currentPrice).filter((p): p is number => p != null);
+  const paid = prices.filter((p) => p > 0);
+  if (paid.length) return Math.min(...paid);
+  return prices.length ? 0 : null;
+}
+
+/** Longest distance first. */
+export function sortedCategories(e: MarathonEvent): Category[] {
+  return [...e.categories].sort((a, b) => (b.distanceKm ?? -1) - (a.distanceKm ?? -1));
+}
+
+export function bySoonest(a: { date: string | null }, b: { date: string | null }): number {
+  return (a.date ?? "9999").localeCompare(b.date ?? "9999");
+}
+
+export function toCard(e: MarathonEvent): RaceCard {
+  const cats = sortedCategories(e);
+  return {
+    slug: e.slug,
+    name: e.name,
+    date: e.date,
+    region: e.region,
+    place: e.venue || e.city || e.region,
+    imageUrl: e.imageUrl,
+    fromPrice: lowestPrice(e),
+    labels: [...new Set(cats.map((c) => c.label))],
+    buckets: [...new Set(cats.map((c) => bucketOf(c.distanceKm)).filter((b): b is BucketId => b != null))],
+  };
 }
 
 export function plainText(html: string | null, maxChars = 1200): string {
