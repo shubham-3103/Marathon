@@ -81,11 +81,11 @@ lists races by straight-line distance, or from the visitor's own location (kept 
 The daily run (`marathon_scraper/website_finder.py`) looks for one per race:
 
 1. Free: website links the organiser wrote in the race description.
-2. Gemini + Google Search for the rest (up to `MARATHON_SITE_SEARCH_LIMIT`, default 40 a day). This needs
-   Google Search allowed on your Gemini key (a paid tier or billing on in Google AI Studio); without it
-   the search is skipped and only step 1 runs.
+2. For the rest (up to `MARATHON_SITE_SEARCH_LIMIT`, default 40 a day): a Tavily web search
+   (`TAVILY_API_KEY`, free plan ~1,000 searches a month), then Gemini picks the official site from those
+   results by number. Without Gemini, only a site whose address is the race's name is accepted.
 
-A link is only used if it came from real search results (never typed by the AI), isn't a ticketing,
+A link is only used if it is one of the search results (the AI picks a number, so it can't invent an address), isn't a ticketing,
 listing, news or social site, and the page itself names the race and its year. Results are stored in the
 `websites` table and re-checked every 30 days.
 
