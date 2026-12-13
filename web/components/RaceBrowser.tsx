@@ -16,7 +16,16 @@ const subscribe = (cb: () => void) => {
 const getSearch = () => window.location.search;
 const getServerSearch = () => "";
 
-type Sort = "soon" | "cheap";
+type Sort = "soon" | "low" | "high";
+
+// Entry price bands (the cheapest category of each race).
+const PRICE_BANDS: { id: string; label: string; test: (p: number) => boolean }[] = [
+  { id: "free", label: "Free", test: (p) => p === 0 },
+  { id: "u500", label: "Under ₹500", test: (p) => p > 0 && p < 500 },
+  { id: "500", label: "₹500 – ₹1,000", test: (p) => p >= 500 && p <= 1000 },
+  { id: "1000", label: "₹1,000 – ₹2,000", test: (p) => p > 1000 && p <= 2000 },
+  { id: "2000", label: "Above ₹2,000", test: (p) => p > 2000 },
+];
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]/g, " ");
 
 function setUrlParam(key: string, value: string | null) {
@@ -35,6 +44,7 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
   const [queryPick, setQueryPick] = useState<string | null>(null);
   const [month, setMonth] = useState("all");
   const [sort, setSort] = useState<Sort>("soon");
+  const [price, setPrice] = useState("all");
 
   const urlBucket = params.get("d");
   const bucket: BucketId | "all" =
@@ -52,24 +62,45 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
     const words = norm(query).split(/\s+/).filter(Boolean);
     return races.filter((r) => {
       if (month !== "all" && r.date?.slice(0, 7) !== month) return false;
+      if (price !== "all") {
+        const band = PRICE_BANDS.find((b) => b.id === price);
+        if (!band || r.fromPrice == null || !band.test(r.fromPrice)) return false;
+      }
       const hay = norm(`${r.name} ${r.place} ${r.region} ${r.labels.join(" ")}`);
       return words.every((w) => hay.includes(w));
     });
-  }, [races, query, month]);
+  }, [races, query, month, price]);
 
   const shown = useMemo(() => {
     const list = bucket === "all" ? base : base.filter((r) => r.buckets.includes(bucket));
-    if (sort === "cheap") {
+    // Races without a published price go last either way.
+    if (sort === "low") {
       return [...list].sort((a, b) => (a.fromPrice ?? Infinity) - (b.fromPrice ?? Infinity));
+    }
+    if (sort === "high") {
+      return [...list].sort((a, b) => (b.fromPrice ?? -Infinity) - (a.fromPrice ?? -Infinity));
     }
     return list;
   }, [base, bucket, sort]);
 
-  const active = bucket !== "all" || query.trim() !== "" || month !== "all";
+  const active = bucket !== "all" || query.trim() !== "" || month !== "all" || price !== "all";
+  // Price-band counts against the other filters (text, month), so empty bands can be spotted.
+  const priceCounts = useMemo(() => {
+    const words = norm(query).split(/\s+/).filter(Boolean);
+    const pool = races.filter(
+      (r) =>
+        (month === "all" || r.date?.slice(0, 7) === month) &&
+        words.every((w) => norm(`${r.name} ${r.place} ${r.region} ${r.labels.join(" ")}`).includes(w)),
+    );
+    return Object.fromEntries(
+      PRICE_BANDS.map((b) => [b.id, pool.filter((r) => r.fromPrice != null && b.test(r.fromPrice)).length]),
+    );
+  }, [races, query, month]);
   const clearAll = () => {
     setBucketPick("all");
     setQueryPick("");
     setMonth("all");
+    setPrice("all");
     setUrlParam("d", null);
     setUrlParam("q", null);
   };
@@ -82,7 +113,7 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
   return (
     <div>
       <div className="glass z-20 sm:sticky sm:top-[4.25rem] space-y-3 rounded-3xl bg-ink/70 p-3 sm:p-4">
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 lg:flex-row">
           <label className="relative flex-1">
             <span className="sr-only">Search races</span>
             <IconSearch className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-white/50" />
@@ -109,14 +140,10 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
               </button>
             )}
           </label>
-          <div className="flex gap-2">
-            <label className="min-w-0 flex-1 sm:flex-none">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex">
+            <label className="min-w-0">
               <span className="sr-only">Month</span>
-              <select
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white sm:px-4 sm:text-base focus:border-coral-400/60 focus:outline-none [&>option]:bg-ink-2"
-              >
+              <select value={month} onChange={(e) => setMonth(e.target.value)} className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white focus:border-coral-400/60 focus:outline-none sm:px-4 [&>option]:bg-ink-2">
                 <option value="all">Any month</option>
                 {months.map(([key, n]) => (
                   <option key={key} value={key}>
@@ -125,26 +152,25 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
                 ))}
               </select>
             </label>
-            <div className="flex shrink-0 rounded-2xl border border-white/10 bg-white/5 p-1" role="group" aria-label="Sort races">
-              {(
-                [
-                  ["soon", "Soonest"],
-                  ["cheap", "Cheapest"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSort(id)}
-                  aria-pressed={sort === id}
-                  className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                    sort === id ? "bg-white text-ink" : "text-white/70 hover:text-white"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <label className="min-w-0">
+              <span className="sr-only">Entry price</span>
+              <select value={price} onChange={(e) => setPrice(e.target.value)} className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white focus:border-coral-400/60 focus:outline-none sm:px-4 [&>option]:bg-ink-2">
+                <option value="all">Any price</option>
+                {PRICE_BANDS.map((b) => (
+                  <option key={b.id} value={b.id} disabled={priceCounts[b.id] === 0 && price !== b.id}>
+                    {b.label} ({priceCounts[b.id]})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="col-span-2 min-w-0 sm:col-span-1">
+              <span className="sr-only">Sort races</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white focus:border-coral-400/60 focus:outline-none sm:px-4 [&>option]:bg-ink-2">
+                <option value="soon">Sort: Soonest first</option>
+                <option value="low">Price: Low to High</option>
+                <option value="high">Price: High to Low</option>
+              </select>
+            </label>
           </div>
         </div>
 
@@ -175,7 +201,7 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
       <div className="mt-6 mb-4 flex items-center justify-between gap-3" aria-live="polite">
         <p className="text-sm text-white/60">
           Showing <span className="font-semibold text-white">{shown.length}</span> {shown.length === 1 ? "race" : "races"}
-          {sort === "cheap" ? ", cheapest first" : ", soonest first"}
+          {sort === "low" ? ", price low to high" : sort === "high" ? ", price high to low" : ", soonest first"}
         </p>
         {active && (
           <button type="button" onClick={clearAll} className="text-sm font-semibold text-coral-300 hover:text-coral-200">
@@ -187,7 +213,7 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
       {shown.length === 0 ? (
         <div className="glass rounded-3xl p-10 text-center">
           <p className="font-display text-2xl font-bold">No races match</p>
-          <p className="mt-1 text-white/60">Try another distance or month, or clear your filters.</p>
+          <p className="mt-1 text-white/60">Try another distance, month or price, or clear your filters.</p>
           {query.trim().length >= 2 && (
             <Link
               href={nearHref({ name: query.trim() })}
