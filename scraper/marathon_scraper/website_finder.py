@@ -8,7 +8,8 @@ A wrong link on a button people use to pay is worse than no link, so a link is o
   1. (searches) the URL is one of the search results, chosen by number, so the AI can't invent one;
   2. it is not a ticketing platform, listing site, news site or social network;
   3. we fetch the page (obeying robots.txt) and it names the race and its year.
-Each race is searched only once, found or not: later runs only search races never searched. Failed calls (quota, network)
+A race is searched when first seen. If nothing was found, it gets one final search FINAL_SEARCH_DAYS
+before race day (organisers often put their site up late); after that, never again. Failed calls (quota, network)
 are not stored, so they are retried next run.
 """
 from __future__ import annotations
@@ -31,6 +32,7 @@ from marathon_scraper.fetcher import Fetcher, RobotsDisallowed
 log = logging.getLogger(__name__)
 
 SEARCH_DELAY_S = 1.0
+FINAL_SEARCH_DAYS = 21
 
 # Not an organiser's own site. Matched on the host and its parent domains.
 BLOCKED = {
@@ -228,14 +230,20 @@ class WebsiteFinder:
 
 
 def run(conn: sqlite3.Connection, finder: WebsiteFinder, limit: int) -> dict:
-    """Search only races never searched before, soonest first, at most `limit` searches."""
+    """Search new races, plus one final search ~3 weeks before race day for races with no website yet."""
     rows = conn.execute(
-        """SELECT e.id, e.name, e.start_date, e.city, e.state, e.description_html FROM events e
+        """SELECT e.id, e.name, e.start_date, e.city, e.state, e.description_html,
+                  w.event_id IS NOT NULL AS seen,
+                  julianday(e.start_date) - julianday(date('now')) AS days_left
+           FROM events e
            LEFT JOIN websites w ON w.event_id = e.id
            WHERE e.duplicate_of IS NULL AND e.region IS NOT NULL
              AND (e.start_date IS NULL OR e.start_date >= date('now'))
-             AND w.event_id IS NULL  -- never searched before (found or not)
-           ORDER BY e.start_date"""
+             AND (w.event_id IS NULL                                   -- never searched
+                  OR (w.status != 'found' AND w.final_done = 0         -- or: final search before race day
+                      AND julianday(e.start_date) - julianday(date('now')) <= ?))
+           ORDER BY e.start_date""",
+        (FINAL_SEARCH_DAYS,),
     ).fetchall()
     stats = {"from_listing": 0, "searched": 0, "found": 0, "none": 0, "rejected": 0, "not_searched": 0}
     for r in rows:
@@ -256,10 +264,14 @@ def run(conn: sqlite3.Connection, finder: WebsiteFinder, limit: int) -> dict:
             status, url, reason = result
             stats["searched"] += 1
         stats[status] += 1
-        log.info("website %s for %s: %s (%s)", status, r["name"], url or "-", reason)
+        # This counts as the final search if it's a retry, or if the race is already within 3 weeks.
+        final = 1 if r["seen"] or (r["days_left"] is not None and r["days_left"] <= FINAL_SEARCH_DAYS) else 0
+        log.info("website %s for %s%s: %s (%s)", status, r["name"], " (final search)" if r["seen"] else "",
+                 url or "-", reason)
         conn.execute(
-            "INSERT OR REPLACE INTO websites (event_id, url, status, reason, checked_at) VALUES (?,?,?,?,datetime('now'))",
-            (r["id"], url, status, reason),
+            "INSERT OR REPLACE INTO websites (event_id, url, status, reason, checked_at, final_done)"
+            " VALUES (?,?,?,?,datetime('now'),?)",
+            (r["id"], url, status, reason, final),
         )
         conn.commit()
     return stats

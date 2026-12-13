@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS websites (
     url TEXT,
     status TEXT NOT NULL,            -- found | none | rejected
     reason TEXT,
-    checked_at TEXT NOT NULL
+    checked_at TEXT NOT NULL,
+    final_done INTEGER NOT NULL DEFAULT 0   -- 1 once the last search before race day has run
 );
 CREATE TABLE IF NOT EXISTS ai_cache (
     hash TEXT PRIMARY KEY,
@@ -82,6 +83,13 @@ def connect(path: Path) -> sqlite3.Connection:
     for col in ("lat", "lon"):  # added after the first release
         if col not in cols:
             conn.execute(f"ALTER TABLE events ADD COLUMN {col} REAL")
+    if "final_done" not in {r["name"] for r in conn.execute("PRAGMA table_info(websites)")}:
+        conn.execute("ALTER TABLE websites ADD COLUMN final_done INTEGER NOT NULL DEFAULT 0")
+        # Searches already run within 3 weeks of race day were the final one.
+        conn.execute("""UPDATE websites SET final_done = 1 WHERE event_id IN (
+            SELECT w.event_id FROM websites w JOIN events e ON e.id = w.event_id
+            WHERE julianday(e.start_date) - julianday(date(w.checked_at)) <= 21)""")
+        conn.commit()
     return conn
 
 

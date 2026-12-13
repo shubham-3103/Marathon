@@ -331,8 +331,8 @@ class OfficialWebsite(unittest.TestCase):
                            start_date="2099-01-03", city="Pune", state="Maharashtra")
             ids[name] = db.upsert_event(conn, *run.normalize(raw))
         # checked long ago: must still not be searched again
-        conn.execute("INSERT INTO websites VALUES (?, 'https://oldfound.in', 'found', '', '2000-01-01')", (ids["Old Found Run"],))
-        conn.execute("INSERT INTO websites VALUES (?, NULL, 'none', '', '2000-01-01')", (ids["Old Notfound Run"],))
+        conn.execute("INSERT INTO websites VALUES (?, 'https://oldfound.in', 'found', '', '2000-01-01', 0)", (ids["Old Found Run"],))
+        conn.execute("INSERT INTO websites VALUES (?, NULL, 'none', '', '2000-01-01', 0)", (ids["Old Notfound Run"],))
         searched = []
         f = self.N(stopped=False, from_listing=lambda *a: None,
                    find=lambda name, *a: searched.append(name) or ("none", None, "x"))
@@ -340,6 +340,41 @@ class OfficialWebsite(unittest.TestCase):
         self.assertEqual(searched, ["Brand New Run"])
         self.wf.run(conn, f, 40)  # next day: nothing left to search
         self.assertEqual(searched, ["Brand New Run"])
+
+    def test_one_final_search_three_weeks_before(self):
+        from datetime import date, timedelta
+        d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); self.addCleanup(d.cleanup)
+        conn = db.connect(Path(d.name) / "t.db"); self.addCleanup(conn.close)
+        soon = (date.today() + timedelta(days=10)).isoformat()
+        ids = {}
+        for sid, name, day in [("1", "Soon Notfound Run", soon), ("2", "Soon Found Run", soon),
+                               ("3", "Far Notfound Run", "2099-01-03"), ("4", "Soon Done Run", soon)]:
+            raw = RawEvent(source="ir", source_id=sid, url=f"https://e.com/{sid}", name=name,
+                           start_date=day, city="Pune", state="Maharashtra")
+            ids[name] = db.upsert_event(conn, *run.normalize(raw))
+        for name, status, final in [("Soon Notfound Run", "none", 0), ("Soon Found Run", "found", 0),
+                                    ("Far Notfound Run", "rejected", 0), ("Soon Done Run", "none", 1)]:
+            conn.execute("INSERT INTO websites VALUES (?, NULL, ?, '', '2000-01-01', ?)", (ids[name], status, final))
+        searched = []
+        f = self.N(stopped=False, from_listing=lambda *a: None,
+                   find=lambda name, *a: searched.append(name) or ("none", None, "x"))
+        self.wf.run(conn, f, 40)
+        self.assertEqual(searched, ["Soon Notfound Run"])  # only the not-found race close to race day
+        self.wf.run(conn, f, 40)
+        self.assertEqual(searched, ["Soon Notfound Run"])  # and only once
+
+    def test_new_race_already_close_gets_single_search(self):
+        from datetime import date, timedelta
+        d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); self.addCleanup(d.cleanup)
+        conn = db.connect(Path(d.name) / "t.db"); self.addCleanup(conn.close)
+        raw = RawEvent(source="ir", source_id="1", url="https://e.com/1", name="Late Added Run",
+                       start_date=(date.today() + timedelta(days=5)).isoformat(), city="Pune", state="Maharashtra")
+        db.upsert_event(conn, *run.normalize(raw))
+        searched = []
+        f = self.N(stopped=False, from_listing=lambda *a: None,
+                   find=lambda name, *a: searched.append(name) or ("none", None, "x"))
+        self.wf.run(conn, f, 40); self.wf.run(conn, f, 40)
+        self.assertEqual(searched, ["Late Added Run"])
 
     def test_listing_link_checked_first(self):
         f = self._finder(None)

@@ -87,8 +87,9 @@ The daily run (`marathon_scraper/website_finder.py`) looks for one per race:
 
 A link is only used if it is one of the search results (the AI picks a number, so it can't invent an address), isn't a ticketing,
 listing, news or social site, and the page itself names the race and its year. Results are stored in the
-`websites` table. Each race is searched only once: races already searched (website found or not) are
-never searched again, so Tavily is used only for new races.
+`websites` table. A race is searched when it first appears. If no website was found, it gets one final
+search 3 weeks before race day (organisers often put their site up late), then never again. Races with a
+website found are never searched again.
 
 ## Deploy (fully automated)
 
