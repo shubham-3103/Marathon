@@ -42,8 +42,8 @@ async function CityRaces({ params }: { params: Promise<{ slug: string }> }) {
         <IconArrowLeft /> All cities
       </Link>
 
-      <header className="rise relative mt-4 mb-8 overflow-hidden rounded-[2rem] bg-linear-to-br from-indigo-600/80 via-violet-600/70 to-fuchsia-600/60 px-5 py-8 ring-1 ring-white/10 sm:px-10 sm:py-10">
-        <div aria-hidden className="absolute -top-20 -right-10 size-72 rounded-full bg-coral-500/40 blur-3xl" />
+      <header className="rise relative mt-4 mb-8 overflow-hidden rounded-[2rem] bg-linear-to-br from-[#1a1c4a] via-[#16163a] to-[#0d1530] px-5 py-8 ring-1 ring-white/10 sm:px-10 sm:py-10">
+        <div aria-hidden className="absolute -top-20 -right-10 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
         <p className="relative flex items-center gap-1.5 text-sm font-semibold text-coral-200">
           <IconPin /> {region.name}
         </p>

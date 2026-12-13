@@ -27,10 +27,10 @@ export default function Home() {
   return (
     <div className="space-y-20">
       {/* Hero */}
-      <section className="rise relative overflow-visible rounded-[2rem] bg-linear-to-br from-indigo-600 via-violet-600 to-fuchsia-600 px-6 py-12 shadow-2xl shadow-violet-900/40 sm:px-12 sm:py-20">
+      <section className="rise relative overflow-visible rounded-[2rem] bg-linear-to-br from-[#1a1c4a] via-[#16163a] to-[#0d1530] px-6 py-12 shadow-2xl shadow-black/40 ring-1 ring-white/10 sm:px-12 sm:py-20">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
-          <div className="absolute -top-24 -right-16 size-96 rounded-full bg-coral-500/45 blur-3xl" />
-          <div className="absolute -bottom-32 -left-20 size-96 rounded-full bg-indigo-400/40 blur-3xl" />
+          <div className="absolute -top-24 -right-16 size-96 rounded-full bg-violet-500/20 blur-3xl" />
+          <div className="absolute -bottom-32 -left-20 size-96 rounded-full bg-cyan-400/15 blur-3xl" />
           <div className="absolute top-1/2 right-[-8rem] size-[34rem] -translate-y-1/2 rounded-full border border-white/10" />
           <div className="absolute top-1/2 right-[-4rem] size-[26rem] -translate-y-1/2 rounded-full border border-white/10" />
           <div className="absolute top-1/2 right-0 size-[18rem] -translate-y-1/2 rounded-full border border-white/10" />
@@ -113,7 +113,7 @@ export default function Home() {
                 href={`/city/${c.slug}`}
                 className={`group flex h-full items-center justify-between gap-3 rounded-2xl p-4 transition hover:-translate-y-0.5 ${
                   i < 4
-                    ? "bg-linear-to-br from-indigo-500/40 to-fuchsia-500/30 ring-1 ring-white/15 hover:ring-white/30"
+                    ? "bg-linear-to-br from-indigo-400/15 to-cyan-400/10 ring-1 ring-white/12 hover:ring-white/30"
                     : "glass hover:border-white/25"
                 }`}
               >

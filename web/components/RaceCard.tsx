@@ -10,7 +10,7 @@ export default function RaceCardView({ race, showRegion = true }: { race: RaceCa
       href={`/event/${race.slug}`}
       className="group glass relative flex h-full flex-col overflow-hidden rounded-3xl transition duration-300 hover:-translate-y-1 hover:border-white/25 hover:shadow-[0_24px_60px_-24px_rgb(168_85_247/0.7)]"
     >
-      <div className="relative aspect-[16/9] overflow-hidden bg-linear-to-br from-indigo-600/50 to-fuchsia-600/40">
+      <div className="relative aspect-[16/9] overflow-hidden bg-linear-to-br from-[#1a1c4a] to-[#0d1530]">
         {race.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img

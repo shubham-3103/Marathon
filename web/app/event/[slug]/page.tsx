@@ -109,7 +109,7 @@ async function EventDetails({ params }: { params: Promise<{ slug: string }> }) {
               <img src={event.imageUrl} alt={`${event.name} poster`} className="relative mx-auto max-h-[26rem] w-full object-contain" />
             </>
           ) : (
-            <div className="aspect-[21/9] w-full bg-linear-to-br from-indigo-600 via-violet-600 to-fuchsia-600" />
+            <div className="aspect-[21/9] w-full bg-linear-to-br from-[#1a1c4a] via-[#16163a] to-[#0d1530]" />
           )}
         </div>
         <div className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold">
