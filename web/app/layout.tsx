@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { generatedAt } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
 import { IconFlag, IconGitHub, IconRefresh } from "@/components/icons";
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </p>
           </div>
         </footer>
+        <Analytics />
       </body>
     </html>
   );
