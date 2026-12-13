@@ -24,6 +24,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 from marathon_scraper import geo, db  # noqa: E402  (must come after load_dotenv)
 from marathon_scraper.ai_extract import AIExtractor, ExtractedEvent, content_hash, html_to_text  # noqa: E402
 from marathon_scraper.dedupe import mark_duplicates  # noqa: E402
+from marathon_scraper import website_finder  # noqa: E402
 from marathon_scraper.fetcher import Fetcher  # noqa: E402
 from marathon_scraper.models import RawCategory, RawEvent  # noqa: E402
 from marathon_scraper import validate  # noqa: E402
@@ -157,11 +158,16 @@ def main() -> int:
                 except Exception:
                     log.exception("source %s crashed", source.NAME)
                     failed_sources.append(source.NAME)
+            dupes = mark_duplicates(conn)
+            conn.commit()
+            log.info("marked %d cross-site duplicates", dupes)
+            client = ai._get_client()
+            if client is not None and website_finder.search_limit() > 0:
+                stats = website_finder.run(conn, website_finder.WebsiteFinder(client, fetcher),
+                                           website_finder.search_limit())
+                log.info("official websites: %s", json.dumps(stats))
         finally:
             fetcher.close()
-        dupes = mark_duplicates(conn)
-        conn.commit()
-        log.info("marked %d cross-site duplicates", dupes)
 
     payload = db.export_json(conn, EXPORT_PATH)
     regions: dict[str, int] = {}

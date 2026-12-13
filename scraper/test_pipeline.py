@@ -274,6 +274,56 @@ class Duplicates(unittest.TestCase):
         self.assertEqual(len(left), 2)
 
 
+class OfficialWebsite(unittest.TestCase):
+    from marathon_scraper import website_finder as wf
+
+    class _Fake:
+        """Stand-in for the Gemini client: answers with `answer`, grounded on `grounded` URLs."""
+        def __init__(self, answer, grounded):
+            from types import SimpleNamespace as N
+            chunks = [N(web=N(uri=u)) for u in grounded]
+            self.models = N(generate_content=lambda **k: N(
+                text=answer, candidates=[N(grounding_metadata=N(grounding_chunks=chunks))]))
+
+    class _Fetcher:
+        def __init__(self, page): self.page = page
+        def get(self, url, retries=1): return self.page
+
+    PAGE = "<html><title>India Green Run 2027</title><p>Register for India Green Run, 14 Feb 2027</p></html>"
+
+    def _find(self, answer, grounded, page=PAGE):
+        f = self.wf.WebsiteFinder(self._Fake(answer, grounded), self._Fetcher(page), http=None)
+        return f.find("India Green Run 2027", "2027-02-14", "Jaipur", "Rajasthan")
+
+    def test_found(self):
+        self.assertEqual(self._find("https://www.indiagreenrun.com/", ["https://indiagreenrun.com/about"])[:2],
+                         ("found", "https://www.indiagreenrun.com/"))
+
+    def test_invented_url_rejected(self):
+        status, _, reason = self._find("https://indiagreenrun.in/", ["https://somethingelse.com/x"])
+        self.assertEqual(status, "rejected"); self.assertIn("not in the Google results", reason)
+
+    def test_platform_rejected(self):
+        u = "https://www.townscript.com/e/india-green-run"
+        self.assertEqual(self._find(u, [u])[0], "rejected")
+        self.assertTrue(self.wf.blocked("https://in.bookmyshow.com/x"))  # subdomains too
+        self.assertFalse(self.wf.blocked("https://indiagreenrun.com"))
+
+    def test_page_must_name_race_and_year(self):
+        u = "https://www.jaipurrunners.org/"
+        self.assertEqual(self._find(u, [u], "<p>Jaipur Runners club, weekly runs</p>")[0], "rejected")
+        self.assertEqual(self._find(u, [u], "<p>India Green Run 2025 results</p>")[0], "rejected")
+
+    def test_none(self):
+        self.assertEqual(self._find("NONE", [])[0], "none")
+
+    def test_listing_link_checked_first(self):
+        f = self.wf.WebsiteFinder(None, self._Fetcher(self.PAGE), http=None)
+        desc = "<p>Join us! https://chat.whatsapp.com/abc and https://www.indiagreenrun.com.</p>"
+        self.assertEqual(f.from_listing(desc, "India Green Run 2027", "2027-02-14")[0], "https://www.indiagreenrun.com")
+        self.assertIsNone(f.from_listing("https://bit.ly/x", "India Green Run 2027", "2027-02-14"))
+
+
 class Coordinates(unittest.TestCase):
     def test_town_lookup(self):
         from marathon_scraper import geo

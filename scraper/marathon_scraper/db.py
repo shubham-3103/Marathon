@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS categories (
     currency TEXT NOT NULL DEFAULT 'INR',
     sort_order INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS websites (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    url TEXT,
+    status TEXT NOT NULL,            -- found | none | rejected
+    reason TEXT,
+    checked_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ai_cache (
     hash TEXT PRIMARY KEY,
     result_json TEXT,
@@ -135,6 +142,7 @@ def export_json(conn: sqlite3.Connection, out: Path, stale_after_days: int = 14)
     Events not seen in a recent crawl (removed from the source) are dropped after stale_after_days.
     """
     today = date.today().isoformat()
+    official = {r["event_id"]: r["url"] for r in conn.execute("SELECT event_id, url FROM websites WHERE status = 'found'")}
     events = []
     for e in conn.execute(
         """SELECT * FROM events
@@ -154,7 +162,7 @@ def export_json(conn: sqlite3.Connection, out: Path, stale_after_days: int = 14)
             "city": e["city"], "state": e["state"], "venue": e["venue"], "imageUrl": e["image_url"],
             **dict(zip(("lat", "lon"), (e["lat"], e["lon"]) if e["lat"] is not None
                        else geo.locate(e["city"], e["state"]))),
-            "url": e["url"], "source": e["source"], "extractedBy": e["extracted_by"],
+            "url": e["url"], "officialUrl": official.get(e["id"]), "source": e["source"], "extractedBy": e["extracted_by"],
             "descriptionHtml": e["description_html"], "lastCheckedAt": e["last_seen_at"],
             "categories": [{
                 "label": c["label"], "title": c["title"], "distanceKm": c["distance_km"],

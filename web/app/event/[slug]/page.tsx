@@ -86,6 +86,8 @@ async function EventDetails({ params }: { params: Promise<{ slug: string }> }) {
     .slice(0, 3);
 
   const fromText = from == null ? "See prices" : from === 0 ? "Free entry" : `From ${formatPrice(from)}`;
+  // Open the race's own website when we found and verified one; otherwise its listing page.
+  const registerUrl = event.officialUrl || event.url;
   const actionBtn =
     "flex items-center justify-center gap-2 rounded-2xl bg-white/8 px-4 py-3 text-sm font-semibold ring-1 ring-white/10 transition hover:bg-white/15";
 
@@ -193,7 +195,7 @@ async function EventDetails({ params }: { params: Promise<{ slug: string }> }) {
             <p className="text-sm text-white/60">Entry</p>
             <p className="font-display text-4xl font-extrabold">{fromText}</p>
             <a
-              href={event.url}
+              href={registerUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-5 flex items-center justify-center gap-2 rounded-2xl bg-linear-to-r from-coral-500 to-fuchsia-500 px-5 py-4 text-lg font-bold shadow-lg shadow-coral-500/30 transition hover:brightness-110"
@@ -242,7 +244,7 @@ async function EventDetails({ params }: { params: Promise<{ slug: string }> }) {
             <p className="font-display text-lg font-extrabold">{fromText}</p>
           </div>
           <a
-            href={event.url}
+            href={registerUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 rounded-2xl bg-linear-to-r from-coral-500 to-fuchsia-500 px-5 py-3 font-bold shadow-lg shadow-coral-500/30"

@@ -23,6 +23,8 @@ export type MarathonEvent = {
   lat?: number | null;
   lon?: number | null;
   url: string;
+  /** The race's own website, when one was found and checked; else null. */
+  officialUrl?: string | null;
   source: string;
   extractedBy: string;
   descriptionHtml: string | null;
