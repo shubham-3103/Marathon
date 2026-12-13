@@ -1,7 +1,7 @@
 import Link from "next/link";
 import HeroSearch, { type SearchItem } from "@/components/HeroSearch";
 import RaceCardView from "@/components/RaceCard";
-import { IconArrow, IconPin, IconTag, IconExternal } from "@/components/icons";
+import { IconArrow, IconPin } from "@/components/icons";
 import { allEvents, bySoonest, regions, toCard } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { BUCKETS } from "@/lib/race";
@@ -131,30 +131,6 @@ export default function Home() {
             </li>
           ))}
         </ul>
-      </section>
-
-      {/* How it works */}
-      <section>
-        <SectionHead title="How it works" />
-        <ol className="grid gap-4 sm:grid-cols-3">
-          {[
-            [IconPin, "Pick a city", "Search or tap your city to see every upcoming race there, soonest first."],
-            [IconTag, "Compare prices", "Open a race to see every category, from fun runs to the full 42K, with current offers."],
-            [IconExternal, "Register officially", "Book on the organiser's official page. We never take payments."],
-          ].map(([Icon, title, text], i) => {
-            const I = Icon as typeof IconPin;
-            return (
-              <li key={i} className="glass relative overflow-hidden rounded-3xl p-6">
-                <span className="absolute -top-4 -right-2 font-display text-8xl font-extrabold text-white/5">{i + 1}</span>
-                <span className="grid size-11 place-items-center rounded-2xl bg-linear-to-br from-coral-400 to-fuchsia-500">
-                  <I className="size-5" />
-                </span>
-                <h3 className="mt-4 font-display text-xl font-bold">{title as string}</h3>
-                <p className="mt-1 text-sm text-white/65">{text as string}</p>
-              </li>
-            );
-          })}
-        </ol>
       </section>
     </div>
   );
