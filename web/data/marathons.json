@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-13T14:34:30+00:00",
+ "generatedAt": "2026-12-13T14:50:10+00:00",
  "events": [
   {
    "slug": "asa-greenathon-2026-2026-12-20",
@@ -839,49 +839,6 @@
      "title": "3 KM Fun Run",
      "distanceKm": 3.0,
      "price": 790.0,
-     "discountedPrice": null,
-     "currency": "INR"
-    }
-   ]
-  },
-  {
-   "slug": "kranti-jyoti-women-s-run-2027-2027-01-03",
-   "name": "Kranti Jyoti Women's Run 2027",
-   "date": "2027-01-03",
-   "region": "Pune",
-   "city": "Pune",
-   "state": "Maharashtra",
-   "venue": "Sadhu Vasvani Nagar, Pune",
-   "imageUrl": "https://race-registration-cdn.indiarunning.com/events/2027/01/03/10638/banner1796300030408",
-   "lat": 18.5531724,
-   "lon": 73.82227019999999,
-   "url": "https://www.indiarunning.com/events/kranti_jyoti_womens_run_2027_59904",
-   "source": "indiarunning",
-   "extractedBy": "structured",
-   "descriptionHtml": "<p>🏃‍♀️ *क्रांतीज्योती वुमेन्स रन २०२७* 🏃‍♀️</p><p>दिनांक 3 जानेवारी 2027</p><p><br></p><p>महिलांच्या सामर्थ्याचा, आत्मविश्वासाचा आणि फिटनेसचा उत्सव साजरा करण्यासाठी सज्ज व्हा!</p><p><br></p><p>चला, एकत्र धावूया आणि आरोग्य, महिला सक्षमीकरण व एकतेचा संदेश देऊया. 💪</p><p><br></p><p>🏅 *रनिंग कॅटेगरी:*</p><p>- 10 KM रन</p><p>- 5 KM रन</p><p>- 3 KM रन</p><p><br></p><p>🎁 *प्रत्येक नोंदणीकृत सहभागीला मिळणार:*</p><p>- आकर्षक इव्हेंट T-Shirt 👕</p><p>- फिनिशर मेडल 🏅</p><p>- रनिंग BIB नंबर</p><p>- Timing Chip (लागू असलेल्या कॅटेगरीसाठी)</p><p>- इव्हेंटमधील इतर सुविधा व अनुभव!</p><p><br></p><p>📢 *नोंदणी सुरू झाली आहे!*</p><p><br></p><p>🔗 *आजच आपली नोंदणी करा:*</p><p>https://alpharacingsolution.com/e/kranti-jyoti-womens-run-2027</p><p><br></p><p>आपल्या मैत्रिणींना, कुटुंबीयांना आणि रनिंग ग्रुपला सोबत घेऊन या!</p><p><br></p><p>चला तर मग, धावण्यासाठी सज्ज होऊया!</p><p><br></p><p>*आमच्या Instagram पेजवरील आगामी कार्यक्रमांचे अपडेट्स आणि महत्त्वाच्या सूचना वेळेवर मिळवण्यासाठी कृपया आमचे Instagram पेज Follow करा*</p><p><br></p><p>https://www.instagram.com/krantijyotiwomensrun?jplx=OGZyYzAxNDZiaWNh</p><p><br></p><p><br></p><p><br></p><p>*तुमची ताकद, तुमची ओळख… चला धावूया!*🏃‍♀️❤️</p><p><br></p><p>#KrantiJyotiWomensRun2027 #महिलासक्षमीकरण #WomensRun #RunForFitness</p>",
-   "lastCheckedAt": "2026-12-13T14:32:33+00:00",
-   "categories": [
-    {
-     "label": "10K",
-     "title": "10Km",
-     "distanceKm": 10.0,
-     "price": 0.0,
-     "discountedPrice": null,
-     "currency": "INR"
-    },
-    {
-     "label": "5K",
-     "title": "5KM RUN ( Attempting world record )",
-     "distanceKm": 5.0,
-     "price": 0.0,
-     "discountedPrice": null,
-     "currency": "INR"
-    },
-    {
-     "label": "3K",
-     "title": "3KM RUN",
-     "distanceKm": 3.0,
-     "price": 0.0,
      "discountedPrice": null,
      "currency": "INR"
     }

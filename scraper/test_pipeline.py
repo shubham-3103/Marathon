@@ -246,6 +246,34 @@ class GeminiExtractor(unittest.TestCase):
         self.assertFalse(ai.last_answered)
 
 
+class Duplicates(unittest.TestCase):
+    def _db(self, events):
+        d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(d.cleanup)
+        conn = db.connect(Path(d.name) / "t.db")
+        self.addCleanup(conn.close)
+        for source, sid, name, lat in events:
+            raw = RawEvent(source=source, source_id=sid, url=f"https://e.com/{sid}", name=name,
+                           start_date="2099-01-03", city="Pune", state="Maharashtra", lat=lat, lon=73.82)
+            db.upsert_event(conn, *run.normalize(raw))
+        from marathon_scraper import dedupe
+        dedupe.mark_duplicates(conn)
+        return [r["name"] for r in conn.execute("SELECT name FROM events WHERE duplicate_of IS NULL ORDER BY id")]
+
+    def test_same_site_relisting_is_hidden(self):
+        left = self._db([("ir", "1", "Kranti Jyoti Women's Run 2027", 18.553),
+                         ("ir", "2", "KrantiJyoti Women's Run 2027", 18.553)])
+        self.assertEqual(left, ["KrantiJyoti Women's Run 2027"])  # newest listing kept on a tie
+
+    def test_same_site_needs_same_venue(self):
+        left = self._db([("ir", "1", "Pune City Run", 18.55), ("ir", "2", "Pune City Run", 18.70)])
+        self.assertEqual(len(left), 2)
+
+    def test_different_races_same_venue_stay(self):
+        left = self._db([("ir", "1", "Pune Women's Run", 18.553), ("ir", "2", "Pune Kids Dash", 18.553)])
+        self.assertEqual(len(left), 2)
+
+
 class Coordinates(unittest.TestCase):
     def test_town_lookup(self):
         from marathon_scraper import geo
