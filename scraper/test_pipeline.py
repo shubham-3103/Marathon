@@ -246,5 +246,37 @@ class GeminiExtractor(unittest.TestCase):
         self.assertFalse(ai.last_answered)
 
 
+class Coordinates(unittest.TestCase):
+    def test_town_lookup(self):
+        from marathon_scraper import geo
+        lat, lon = geo.locate("Jaitaran", "Rajasthan")
+        self.assertAlmostEqual(lat, 26.2, places=1)
+        self.assertAlmostEqual(lon, 73.9, places=1)
+        self.assertIsNotNone(geo.locate("Gurgaon", "Haryana")[0])  # old name still found
+        self.assertEqual(geo.locate("Nowhereville", "Goa"), (None, None))
+        self.assertEqual(geo.locate(None, None), (None, None))
+
+    def test_source_coordinates_must_be_in_india(self):
+        from marathon_scraper.sources.indiarunning import _coords
+        self.assertEqual(_coords("19.14", 72.99), (19.14, 72.99))
+        self.assertEqual(_coords(0, 0), (None, None))
+        self.assertEqual(_coords(None, "x"), (None, None))
+
+    def test_export_includes_coordinates_with_town_fallback(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            conn = db.connect(Path(d) / "t.db")
+            self.addCleanup(conn.close)
+            for sid, lat in (("a", 26.45), ("b", None)):
+                raw = RawEvent(source="x", source_id=sid, url=f"https://e.com/{sid}", name=f"Run {sid}",
+                               start_date="2099-01-01", city="Ajmer", state="Rajasthan", lat=lat,
+                               lon=74.6 if lat else None)
+                ev, cats = run.normalize(raw)
+                db.upsert_event(conn, ev, cats)
+            out = db.export_json(conn, Path(d) / "o.json")["events"]
+            by = {e["name"]: e for e in out}
+            self.assertEqual((by["Run a"]["lat"], by["Run a"]["lon"]), (26.45, 74.6))  # venue wins
+            self.assertAlmostEqual(by["Run b"]["lat"], 26.45, places=1)               # town fallback
+
+
 if __name__ == "__main__":
     unittest.main()

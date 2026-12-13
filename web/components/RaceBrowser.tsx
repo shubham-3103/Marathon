@@ -4,7 +4,9 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { monthLabel } from "@/lib/format";
 import { BUCKETS, type BucketId, type RaceCard } from "@/lib/race";
 import RaceCardView from "./RaceCard";
-import { IconSearch, IconX } from "./icons";
+import Link from "next/link";
+import { nearHref } from "@/lib/geo";
+import { IconNavigate, IconSearch, IconX } from "./icons";
 
 // Read ?d= and ?q= from the address bar so links like /races?d=half open pre-filtered.
 const subscribe = (cb: () => void) => {
@@ -186,6 +188,14 @@ export default function RaceBrowser({ races, showRegion }: { races: RaceCard[]; 
         <div className="glass rounded-3xl p-10 text-center">
           <p className="font-display text-2xl font-bold">No races match</p>
           <p className="mt-1 text-white/60">Try another distance or month, or clear your filters.</p>
+          {query.trim().length >= 2 && (
+            <Link
+              href={nearHref({ name: query.trim() })}
+              className="mt-5 mr-2 inline-flex items-center gap-2 rounded-full bg-cyan-300 px-5 py-2.5 font-semibold text-ink hover:bg-cyan-200"
+            >
+              <IconNavigate /> See races near “{query.trim()}”
+            </Link>
+          )}
           <button
             type="button"
             onClick={clearAll}

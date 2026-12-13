@@ -7,6 +7,8 @@ import sqlite3
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from marathon_scraper import geo
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
@@ -21,6 +23,8 @@ CREATE TABLE IF NOT EXISTS events (
     state TEXT,
     venue TEXT,
     image_url TEXT,
+    lat REAL,
+    lon REAL,
     description_html TEXT,
     extracted_by TEXT NOT NULL,
     duplicate_of INTEGER REFERENCES events(id),
@@ -67,6 +71,10 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(events)")}
+    for col in ("lat", "lon"):  # added after the first release
+        if col not in cols:
+            conn.execute(f"ALTER TABLE events ADD COLUMN {col} REAL")
     return conn
 
 
@@ -79,9 +87,9 @@ def upsert_event(conn: sqlite3.Connection, ev: dict, categories: list[dict]) -> 
         event_id = row["id"]
         conn.execute(
             """UPDATE events SET url=?, name=?, start_date=?, region=?, city=?, state=?, venue=?,
-               image_url=?, description_html=?, extracted_by=?, last_seen_at=? WHERE id=?""",
+               image_url=?, lat=?, lon=?, description_html=?, extracted_by=?, last_seen_at=? WHERE id=?""",
             (ev["url"], ev["name"], ev["start_date"], ev["region"], ev["city"], ev["state"], ev["venue"],
-             ev["image_url"], ev["description_html"], ev["extracted_by"], ts, event_id),
+             ev["image_url"], ev.get("lat"), ev.get("lon"), ev["description_html"], ev["extracted_by"], ts, event_id),
         )
     else:
         slug = ev["slug"]
@@ -91,10 +99,10 @@ def upsert_event(conn: sqlite3.Connection, ev: dict, categories: list[dict]) -> 
             n += 1
         cur = conn.execute(
             """INSERT INTO events (source, source_id, slug, url, name, start_date, region, city, state,
-               venue, image_url, description_html, extracted_by, first_seen_at, last_seen_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               venue, image_url, lat, lon, description_html, extracted_by, first_seen_at, last_seen_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (ev["source"], ev["source_id"], slug, ev["url"], ev["name"], ev["start_date"], ev["region"],
-             ev["city"], ev["state"], ev["venue"], ev["image_url"], ev["description_html"],
+             ev["city"], ev["state"], ev["venue"], ev["image_url"], ev.get("lat"), ev.get("lon"), ev["description_html"],
              ev["extracted_by"], ts, ts),
         )
         event_id = cur.lastrowid
@@ -144,6 +152,8 @@ def export_json(conn: sqlite3.Connection, out: Path, stale_after_days: int = 14)
         events.append({
             "slug": e["slug"], "name": e["name"], "date": e["start_date"], "region": e["region"],
             "city": e["city"], "state": e["state"], "venue": e["venue"], "imageUrl": e["image_url"],
+            **dict(zip(("lat", "lon"), (e["lat"], e["lon"]) if e["lat"] is not None
+                       else geo.locate(e["city"], e["state"]))),
             "url": e["url"], "source": e["source"], "extractedBy": e["extracted_by"],
             "descriptionHtml": e["description_html"], "lastCheckedAt": e["last_seen_at"],
             "categories": [{

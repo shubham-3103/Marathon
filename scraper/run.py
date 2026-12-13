@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 # override=False: a variable already set in the environment (e.g. a GitHub Actions secret) wins.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
-from marathon_scraper import db  # noqa: E402  (must come after load_dotenv)
+from marathon_scraper import geo, db  # noqa: E402  (must come after load_dotenv)
 from marathon_scraper.ai_extract import AIExtractor, ExtractedEvent, content_hash, html_to_text  # noqa: E402
 from marathon_scraper.dedupe import mark_duplicates  # noqa: E402
 from marathon_scraper.fetcher import Fetcher  # noqa: E402
@@ -88,6 +88,7 @@ def normalize(raw: RawEvent) -> tuple[dict, list[dict]]:
         "start_date": raw.start_date, "region": region,
         "city": raw.city.strip().title() if raw.city else None,
         "state": raw.state, "venue": raw.venue, "image_url": raw.image_url,
+        **dict(zip(("lat", "lon"), (raw.lat, raw.lon) if raw.lat is not None else geo.locate(raw.city, raw.state))),
         "description_html": raw.description_html, "extracted_by": raw.extracted_by,
     }
     cats = []

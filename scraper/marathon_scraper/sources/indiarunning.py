@@ -40,6 +40,17 @@ def _next_data(page_html: str) -> dict | None:
         return None
 
 
+def _coords(lat, lon) -> tuple[float | None, float | None]:
+    """Venue coordinates, only if they are numbers inside India (organisers sometimes leave 0,0)."""
+    try:
+        la, lo = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return None, None
+    if 6 <= la <= 37.5 and 68 <= lo <= 97.5:
+        return la, lo
+    return None, None
+
+
 def parse(url: str, page_html: str) -> RawEvent | None:
     data = _next_data(page_html)
     info = (data or {}).get("props", {}).get("pageProps", {}).get("eventInfo")
@@ -72,6 +83,7 @@ def parse(url: str, page_html: str) -> RawEvent | None:
     about = "\n".join((a or {}).get("content") or "" for a in (info.get("aboutRace") or []))
     date = (info.get("eventDate") or "")[:10] or None
 
+    lat, lon = _coords(loc.get("latitude"), loc.get("longitude"))
     return RawEvent(
         source=NAME,
         source_id=str(info.get("id") or info.get("slug")),
@@ -80,8 +92,10 @@ def parse(url: str, page_html: str) -> RawEvent | None:
         start_date=date,
         city=loc.get("city"),
         state=loc.get("state"),
-        venue=", ".join(filter(None, [loc.get("area"), loc.get("city")])) or loc.get("line1"),
+        venue=", ".join(dict.fromkeys(filter(None, [loc.get("area"), loc.get("city")]))) or loc.get("line1"),
         image_url=banners[0] if banners else None,
+        lat=lat,
+        lon=lon,
         description_html=about or None,
         is_virtual=is_virtual,
         is_running=not all_cats or bool(cats_json),

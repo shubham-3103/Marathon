@@ -36,6 +36,8 @@ export type RaceCard = {
   region: string;
   place: string;
   imageUrl: string | null;
+  lat: number | null;
+  lon: number | null;
   fromPrice: number | null;
   labels: string[];
   buckets: BucketId[];

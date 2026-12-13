@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
-import { IconArrow, IconFlag, IconPin, IconSearch } from "./icons";
+import { loadTowns, nearHref, searchTowns, type Town } from "@/lib/geo";
+import { IconArrow, IconFlag, IconNavigate, IconPin, IconSearch } from "./icons";
 
-export type SearchItem = { kind: "city" | "race"; label: string; sub: string; href: string };
+export type SearchItem = { kind: "city" | "race" | "town"; label: string; sub: string; href: string };
 
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]/g, " ");
 
@@ -15,6 +16,7 @@ export default function HeroSearch({ items, popular }: { items: SearchItem[]; po
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [towns, setTowns] = useState<Town[] | null>(null);
 
   const results = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
@@ -25,8 +27,14 @@ export default function HeroSearch({ items, popular }: { items: SearchItem[]; po
     };
     const cities = items.filter((i) => i.kind === "city" && hit(i)).slice(0, 4);
     const races = items.filter((i) => i.kind === "race" && hit(i)).slice(0, 6);
-    return [...cities, ...races];
-  }, [q, items, popular]);
+    // Any Indian town, even with no race of its own: offer the nearest races.
+    const cityNames = new Set(items.filter((i) => i.kind === "city").map((i) => norm(i.label).trim()));
+    const nearby: SearchItem[] = (towns ? searchTowns(towns, q, 6) : [])
+      .filter((t) => !cityNames.has(norm(t.name).trim()))
+      .slice(0, cities.length + races.length ? 2 : 5)
+      .map((t) => ({ kind: "town", label: `Races near ${t.name}`, sub: t.state, href: nearHref(t) }));
+    return [...cities, ...(cities.length || races.length ? [] : nearby), ...races, ...(cities.length || races.length ? nearby : [])];
+  }, [q, items, popular, towns]);
 
   function go(item?: SearchItem) {
     setOpen(false);
@@ -49,6 +57,7 @@ export default function HeroSearch({ items, popular }: { items: SearchItem[]; po
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
+            if (!towns && e.target.value.trim().length >= 2) loadTowns().then(setTowns, () => {});
             setActive(-1);
             setOpen(true);
           }}
@@ -111,10 +120,14 @@ export default function HeroSearch({ items, popular }: { items: SearchItem[]; po
             >
               <span
                 className={`grid size-9 shrink-0 place-items-center rounded-lg ${
-                  r.kind === "city" ? "bg-indigo-100 text-indigo-600" : "bg-coral-200/60 text-coral-600"
+                  r.kind === "city"
+                    ? "bg-indigo-100 text-indigo-600"
+                    : r.kind === "town"
+                      ? "bg-cyan-100 text-cyan-700"
+                      : "bg-coral-200/60 text-coral-600"
                 }`}
               >
-                {r.kind === "city" ? <IconPin /> : <IconFlag />}
+                {r.kind === "city" ? <IconPin /> : r.kind === "town" ? <IconNavigate /> : <IconFlag />}
               </span>
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{r.label}</span>

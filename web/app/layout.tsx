@@ -38,10 +38,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </span>
             </Link>
             <nav className="flex items-center gap-0.5 text-sm font-medium whitespace-nowrap sm:gap-1">
+              <Link href="/near" className="rounded-full px-2.5 py-2 text-white/75 transition hover:bg-white/10 hover:text-white">
+                Near me
+              </Link>
               <Link href="/races" className="rounded-full px-2.5 py-2 text-white/75 transition hover:bg-white/10 hover:text-white">
                 All races
               </Link>
-              <Link href="/#cities" className="rounded-full px-2.5 py-2 text-white/75 transition hover:bg-white/10 hover:text-white">
+              <Link href="/#cities" className="hidden rounded-full px-2.5 py-2 sm:inline-block text-white/75 transition hover:bg-white/10 hover:text-white">
                 Cities
               </Link>
             </nav>
@@ -58,7 +61,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <IconRefresh className="size-4 text-coral-400" />
               Refreshed automatically every day · last update {formatDateTime(generatedAt)} IST
             </p>
-            <p>Prices can change. Always confirm on the official registration page.</p>
+            <p>
+              Prices can change. Always confirm on the official registration page. Town data:{" "}
+              <a href="https://www.geonames.org/" className="underline hover:text-white" target="_blank" rel="noopener noreferrer">
+                GeoNames
+              </a>
+              .
+            </p>
           </div>
         </footer>
       </body>

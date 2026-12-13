@@ -24,6 +24,8 @@ class RawEvent:
     state: str | None = None
     venue: str | None = None
     image_url: str | None = None
+    lat: float | None = None          # venue coordinates, when the source gives them
+    lon: float | None = None
     description_html: str | None = None
     is_virtual: bool = False
     is_running: bool = True           # False for cycling/swimming/etc. -> skipped

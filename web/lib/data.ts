@@ -20,6 +20,8 @@ export type MarathonEvent = {
   state: string | null;
   venue: string | null;
   imageUrl: string | null;
+  lat?: number | null;
+  lon?: number | null;
   url: string;
   source: string;
   extractedBy: string;
@@ -94,8 +96,11 @@ export function toCard(e: MarathonEvent): RaceCard {
     name: e.name,
     date: e.date,
     region: e.region,
-    place: e.venue || e.city || e.region,
+    // "Noida, Noida" -> "Noida"
+    place: [...new Set((e.venue || e.city || e.region).split(",").map((s) => s.trim()).filter(Boolean))].join(", "),
     imageUrl: e.imageUrl,
+    lat: e.lat ?? null,
+    lon: e.lon ?? null,
     fromPrice: lowestPrice(e),
     labels: [...new Set(cats.map((c) => c.label))],
     buckets: [...new Set(cats.map((c) => bucketOf(c.distanceKm)).filter((b): b is BucketId => b != null))],

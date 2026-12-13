@@ -1,9 +1,17 @@
 import Link from "next/link";
 import { dateParts, formatPrice } from "@/lib/format";
 import type { RaceCard } from "@/lib/race";
-import { IconArrow, IconFlag, IconPin } from "./icons";
+import { IconArrow, IconFlag, IconNavigate, IconPin } from "./icons";
 
-export default function RaceCardView({ race, showRegion = true }: { race: RaceCard; showRegion?: boolean }) {
+export default function RaceCardView({
+  race,
+  showRegion = true,
+  awayKm,
+}: {
+  race: RaceCard;
+  showRegion?: boolean;
+  awayKm?: number;
+}) {
   const d = dateParts(race.date);
   return (
     <Link
@@ -28,6 +36,12 @@ export default function RaceCardView({ race, showRegion = true }: { race: RaceCa
             <div className="text-[10px] font-semibold tracking-widest text-white/60 uppercase">{d.weekday}</div>
             <div className="font-display text-2xl leading-none font-extrabold">{d.day}</div>
             <div className="text-xs font-semibold text-coral-300 uppercase">{d.month}</div>
+          </div>
+        )}
+        {awayKm != null && (
+          <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-cyan-300 px-2.5 py-1 text-xs font-bold text-ink shadow-lg">
+            <IconNavigate className="size-3.5" />
+            {awayKm < 1 ? "Right here" : `${Math.round(awayKm)} km away`}
           </div>
         )}
         {race.fromPrice != null && (

@@ -65,6 +65,16 @@ Key: create one in [Google AI Studio](https://aistudio.google.com/apikey).
 Without a key the scraper still works; it just skips those pages. Note: on Google's free tier, the prompts you send may be used to
 improve Google's products; that's fine for public event pages.
 
+## Races near any town
+
+Searching a town with no race of its own (e.g. Jaitaran) offers "Races near Jaitaran": `/near?town=…`
+lists races by straight-line distance, or from the visitor's own location (kept in the browser only).
+
+- Race locations: venue coordinates from the source page; if missing, the town's coordinates.
+- Town list: `web/public/towns.json`, ~7,000 Indian places with 1,000+ people, from
+  [GeoNames](https://www.geonames.org/) (CC BY 4.0, credited in the site footer). Rebuild rarely with
+  `python scraper/build_towns.py`.
+
 ## Deploy (fully automated)
 
 1. Push this folder to a GitHub repository.
