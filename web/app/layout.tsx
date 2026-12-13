@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { generatedAt } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
-import { IconFlag, IconRefresh } from "@/components/icons";
+import { IconFlag, IconGitHub, IconRefresh } from "@/components/icons";
 import "./globals.css";
 
 const heading = Bricolage_Grotesque({ variable: "--font-heading", subsets: ["latin"] });
@@ -62,11 +62,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               Refreshed automatically every day · last update {formatDateTime(generatedAt)} IST
             </p>
             <p>
-              Prices can change. Always confirm on the official registration page. Town data:{" "}
-              <a href="https://www.geonames.org/" className="underline hover:text-white" target="_blank" rel="noopener noreferrer">
-                GeoNames
+              Prices can change. Always confirm on the official registration page.
+            </p>
+          </div>
+          <div className="border-t border-white/5">
+            <p className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-5 text-sm text-white/50 sm:px-6">
+              Built by <span className="font-semibold text-white/80">Shubham Sharma</span>
+              <span aria-hidden>·</span>
+              <a
+                href="https://github.com/shubham-3103"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-white/70 transition hover:bg-white/5 hover:text-white"
+              >
+                <IconGitHub className="size-4" />
+                shubham-3103
               </a>
-              .
             </p>
           </div>
         </footer>

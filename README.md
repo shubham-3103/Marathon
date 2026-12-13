@@ -87,7 +87,7 @@ lists races by straight-line distance, or from the visitor's own location (kept 
 
 - Race locations: venue coordinates from the source page; if missing, the town's coordinates.
 - Town list: `web/public/towns.json`, ~7,000 Indian places with 1,000+ people, from
-  [GeoNames](https://www.geonames.org/) (CC BY 4.0, credited in the site footer). Rebuild rarely with
+  [GeoNames](https://www.geonames.org/) (CC BY 4.0; credited here and in the `source` field of `towns.json`). Rebuild rarely with
   `python scraper/build_towns.py`.
 
 ## Official race websites
