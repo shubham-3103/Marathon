@@ -322,6 +322,25 @@ class OfficialWebsite(unittest.TestCase):
         self.assertEqual(self.wf.search_query("Prayagraj Half Marathon 2027 - 6th Edition", "2027-02-14", "Prayagraj"),
                          '"Prayagraj Half Marathon" 2027 Prayagraj')
 
+    def test_only_new_races_are_searched(self):
+        d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); self.addCleanup(d.cleanup)
+        conn = db.connect(Path(d.name) / "t.db"); self.addCleanup(conn.close)
+        ids = {}
+        for sid, name in [("1", "Old Found Run"), ("2", "Old Notfound Run"), ("3", "Brand New Run")]:
+            raw = RawEvent(source="ir", source_id=sid, url=f"https://e.com/{sid}", name=name,
+                           start_date="2099-01-03", city="Pune", state="Maharashtra")
+            ids[name] = db.upsert_event(conn, *run.normalize(raw))
+        # checked long ago: must still not be searched again
+        conn.execute("INSERT INTO websites VALUES (?, 'https://oldfound.in', 'found', '', '2000-01-01')", (ids["Old Found Run"],))
+        conn.execute("INSERT INTO websites VALUES (?, NULL, 'none', '', '2000-01-01')", (ids["Old Notfound Run"],))
+        searched = []
+        f = self.N(stopped=False, from_listing=lambda *a: None,
+                   find=lambda name, *a: searched.append(name) or ("none", None, "x"))
+        self.wf.run(conn, f, 40)
+        self.assertEqual(searched, ["Brand New Run"])
+        self.wf.run(conn, f, 40)  # next day: nothing left to search
+        self.assertEqual(searched, ["Brand New Run"])
+
     def test_listing_link_checked_first(self):
         f = self._finder(None)
         desc = "<p>Join us! https://chat.whatsapp.com/abc and https://www.indiagreenrun.com.</p>"

@@ -8,7 +8,7 @@ A wrong link on a button people use to pay is worse than no link, so a link is o
   1. (searches) the URL is one of the search results, chosen by number, so the AI can't invent one;
   2. it is not a ticketing platform, listing site, news site or social network;
   3. we fetch the page (obeying robots.txt) and it names the race and its year.
-Each race is searched once; results are re-checked after RECHECK_DAYS. Failed calls (quota, network)
+Each race is searched only once, found or not: later runs only search races never searched. Failed calls (quota, network)
 are not stored, so they are retried next run.
 """
 from __future__ import annotations
@@ -30,7 +30,6 @@ from marathon_scraper.fetcher import Fetcher, RobotsDisallowed
 
 log = logging.getLogger(__name__)
 
-RECHECK_DAYS = 30
 SEARCH_DELAY_S = 1.0
 
 # Not an organiser's own site. Matched on the host and its parent domains.
@@ -229,15 +228,14 @@ class WebsiteFinder:
 
 
 def run(conn: sqlite3.Connection, finder: WebsiteFinder, limit: int) -> dict:
-    """Search races with no recent result, soonest first, at most `limit` searches."""
+    """Search only races never searched before, soonest first, at most `limit` searches."""
     rows = conn.execute(
         """SELECT e.id, e.name, e.start_date, e.city, e.state, e.description_html FROM events e
            LEFT JOIN websites w ON w.event_id = e.id
            WHERE e.duplicate_of IS NULL AND e.region IS NOT NULL
              AND (e.start_date IS NULL OR e.start_date >= date('now'))
-             AND (w.event_id IS NULL OR julianday('now') - julianday(w.checked_at) > ?)
-           ORDER BY e.start_date""",
-        (RECHECK_DAYS,),
+             AND w.event_id IS NULL  -- never searched before (found or not)
+           ORDER BY e.start_date"""
     ).fetchall()
     stats = {"from_listing": 0, "searched": 0, "found": 0, "none": 0, "rejected": 0, "not_searched": 0}
     for r in rows:
