@@ -6,7 +6,7 @@ town, and register on the race's own website when it has one.
 Data is collected automatically every day. Nothing is entered by hand.
 
 ```
-GitHub Actions cron schedule "30 0 * * *" (daily 06:00 IST, runs on GitHub's servers)
+GitHub Actions cron schedule "17 0 * * *" (daily 05:47 IST, with an 08:47 IST backup run; runs on GitHub's servers)
   └─ scraper/run.py
        1. discover   sitemap.xml of each source → event URLs
        2. fetch      polite: obeys robots.txt, 1.5 s between requests, retries

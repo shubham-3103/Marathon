@@ -2,7 +2,10 @@ name: Daily scrape
 
 on:
   schedule:
-    - cron: "30 0 * * *"   # 06:00 IST every day
+    # GitHub starts scheduled runs late (or skips them) when it is busy, mostly
+    # at :00 and :30 past the hour, so run at an off-peak minute.
+    - cron: "17 0 * * *"   # 05:47 IST every day
+    - cron: "17 3 * * *"   # 08:47 IST backup, in case the first run is skipped (a second run is cheap: only new races are searched)
   workflow_dispatch: {}      # "Run workflow" button for a manual refresh
 
 permissions:
